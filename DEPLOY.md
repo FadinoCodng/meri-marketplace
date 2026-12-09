@@ -1,35 +1,42 @@
-# Deploy Gratis Meri Songket Marketplace (Render)
+# Deploy Demo Gratis Meri Songket Marketplace (Vercel Hobby)
 
 Paket ini bersih: tanpa database, tanpa pesanan/customer, tanpa bukti transfer.
 Saat pertama jalan, aplikasi membuat database baru, 8 produk contoh, dan akun
 admin `admin@merisongket.local`.
 
-## Cara tercepat
+Render meminta verifikasi kartu dan Koyeb tidak lagi menyediakan deploy gratis
+untuk pengguna baru, jadi demo gratis memakai **Vercel Hobby**. Berkas
+`api/index.js` dan `vercel.json` menjalankan aplikasi yang sama sebagai fungsi
+serverless; file statis di `public/` dilayani Vercel, sedangkan `/api/...` dan
+`/uploads/...` diteruskan ke handler aplikasi.
 
-1. Buat akun di https://render.com (bisa masuk dengan GitHub).
-2. Unggah isi folder ini ke repository GitHub baru (private boleh), atau
-   gunakan menu **New + → Blueprint** di Render lalu hubungkan repository itu.
-   Berkas `render.yaml` sudah menyiapkan layanan web gratisnya.
-3. Saat diminta variabel lingkungan, isi `ADMIN_INITIAL_PASSWORD` dengan
+## Cara deploy dari GitHub
+
+1. Pastikan isi folder ini sudah terunggah ke repository GitHub
+   `FadinoCodng/meri-marketplace` (branch `main`).
+2. Masuk ke https://vercel.com dengan akun GitHub, pilih
+   **Add New… → Project**, lalu impor repository `meri-marketplace`.
+3. Framework Preset biarkan **Other**. Build Command dan Output Directory
+   biarkan kosong/default; jangan mengubah Root Directory.
+4. Di **Environment Variables**, tambahkan `ADMIN_INITIAL_PASSWORD` dengan
    password awal admin pilihan Anda (minimal 8 karakter, ada huruf besar,
    huruf kecil, angka, dan karakter spesial). Jangan memakai password yang
-   sama dengan akun lain.
-4. Klik **Apply / Create Web Service**, tunggu sampai statusnya **Live**.
-5. Buka alamat `https://meri-marketplace.onrender.com` (atau nama yang
-   diberikan Render), masuk sebagai admin, lalu segera ganti password.
-6. Di dashboard admin: unggah QRIS asli, ganti produk contoh dengan produk
-   asli, sesuaikan tarif ongkir, dan aktifkan kupon/flash sale bila perlu.
+   sama dengan akun lain. Bila variabel ini tidak diisi, password awal acak
+   hanya tampil sekali di log fungsi Vercel.
+5. Klik **Deploy**, tunggu sampai selesai, lalu buka alamat
+   `https://meri-marketplace.vercel.app` (atau nama yang diberikan Vercel).
+6. Masuk sebagai admin `admin@merisongket.local`, lalu segera ganti password.
 
-Tanpa Blueprint pun bisa: **New + → Web Service**, hubungkan repository,
-Build Command `npm install`, Start Command `npm start`, Instance Type
-**Free**, lalu tambahkan variabel `ADMIN_INITIAL_PASSWORD`.
+Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 
-## Batasan versi gratis (penting)
+## Batasan demo Vercel (penting)
 
-- Layanan gratis Render **tidur** setelah tidak dipakai; kunjungan pertama
-  berikutnya bisa menunggu sekitar semenit sampai bangun.
-- Penyimpanan gratis Render **tidak permanen**: database dan file unggahan
-  (bukti transfer, QRIS, foto produk unggahan) bisa hilang saat layanan
-  restart atau deploy ulang. Karena itu versi gratis ini hanya untuk demo
-  dan uji coba, **bukan untuk jualan asli**.
-- Untuk jualan asli gunakan VPS/domain sendiri dengan HTTPS dan backup.
+- Di Vercel, database SQLite dan file unggahan memakai direktori sementara
+  `/tmp`. Data demo **tidak permanen**: akun, pesanan, bukti transfer, QRIS,
+  dan foto unggahan bisa hilang atau kembali ke seed awal saat instance
+  berganti, fungsi dingin (cold start) di instance baru, atau deploy ulang.
+- Karena itu Vercel Hobby ini hanya untuk **lihat-lihat/demo**, bukan untuk
+  jualan asli dan bukan tempat menyimpan data customer.
+- Untuk jualan asli gunakan VPS/domain sendiri: aplikasi yang sama tetap
+  berjalan dengan `npm start` (Node 24), database dan uploads tersimpan
+  permanen di folder `data/` dan `uploads/`, dilengkapi HTTPS dan backup.

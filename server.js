@@ -1,7 +1,12 @@
 'use strict';
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url');
 const {DatabaseSync}=require('node:sqlite');
-const ROOT=__dirname,PUBLIC=path.join(ROOT,'public'),UPLOADS=path.join(ROOT,'uploads'),DATA=path.join(ROOT,'data');
+const ROOT=__dirname,PUBLIC=path.join(ROOT,'public');
+// Di Vercel filesystem proyek read-only: database & uploads demo memakai /tmp
+// (tidak permanen, bisa hilang saat instance berganti/redeploy). Lokal/VPS tetap
+// memakai folder data/ dan uploads/ di samping server.js seperti semula.
+const RUNTIME_ROOT=process.env.VERCEL?path.join('/tmp','meri-marketplace'):ROOT;
+const UPLOADS=path.join(RUNTIME_ROOT,'uploads'),DATA=path.join(RUNTIME_ROOT,'data');
 const PRIVATE_UPLOADS=path.join(UPLOADS,'private');
 fs.mkdirSync(PRIVATE_UPLOADS,{recursive:true});fs.mkdirSync(DATA,{recursive:true});
 const db=new DatabaseSync(path.join(DATA,'meri-marketplace.db'));
@@ -748,7 +753,16 @@ function serveStatic(req,res,pathname){
   if(isHttps(req))headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
   res.writeHead(200,headers);res.end(data)});
 }
-const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhost');const pathname=decodeURIComponent(u.pathname);
- if(pathname.startsWith('/api/'))api(req,res,pathname,u.searchParams);else serveStatic(req,res,pathname)});
+// Handler bersama untuk server lokal/VPS dan fungsi serverless Vercel (api/index.js).
+// Rewrite Vercel meneruskan path asli lewat query __meri_path agar routing API tetap sama.
+function handler(req,res){const u=new URL(req.url,'http://localhost');
+ const forwarded=u.searchParams.get('__meri_path');
+ const pathname=decodeURIComponent(forwarded||u.pathname);
+ u.searchParams.delete('__meri_path');
+ if(pathname.startsWith('/api/'))api(req,res,pathname,u.searchParams);else serveStatic(req,res,pathname)}
+const server=http.createServer(handler);
 const PORT=Number(process.env.PORT||3000);
-server.listen(PORT,'0.0.0.0',()=>console.log('Meri Songket Marketplace berjalan di http://127.0.0.1:'+PORT));
+if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Meri Songket Marketplace berjalan di http://127.0.0.1:'+PORT));
+module.exports=handler;
+module.exports.handler=handler;
+module.exports.server=server;
