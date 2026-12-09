@@ -839,7 +839,7 @@ function renderRegister(){
    err.textContent='Konfirmasi email tidak sama dengan email.';err.classList.remove('hidden');return}
   try{
    user=(await api('/api/auth/register',{method:'POST',body:JSON.stringify(body)})).user;
-   await loadBase();toast('Akun berhasil dibuat. Selamat datang, '+user.name);afterAuth('#koleksi');
+   const newName=user&&user.name;await loadBase();if(user){toast('Akun berhasil dibuat. Selamat datang, '+(user.name||newName||''));afterAuth('#koleksi')}else{toast('Akun berhasil dibuat. Silakan masuk untuk melanjutkan.');location.hash='#home'}
   }catch(x){err.textContent=x.message;err.classList.remove('hidden')}};
 }
 const PW_RULES=[
@@ -1700,7 +1700,7 @@ if(loginFormEl)loginFormEl.onsubmit=async e=>{
  const err=$('#loginError');
  try{
   user=(await api('/api/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))})).user;
-  await loadBase();closeLoginDrawer();toast('Selamat datang, '+user.name);afterAuth('#home');
+  const loginName=user&&user.name;await loadBase();closeLoginDrawer();if(user){toast('Selamat datang, '+(user.name||loginName||''));afterAuth('#home')}else toast('Sesi belum terbaca. Silakan coba masuk lagi.')
  }catch(x){err.textContent=x.message;err.classList.remove('hidden')}};
 window.addEventListener('hashchange',route);
 loadBase().then(route).catch(e=>{app.innerHTML='<section class="page"><h1>Terjadi kesalahan</h1><p>'+esc(e.message)+'</p></section>'});
