@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meri Songket — Marketplace Songket Pandai Sikek</title>
+<meta name="description" content="Marketplace songket mewah Pandai Sikek: koleksi ready dan pre-order dengan DP bebas, pembayaran QRIS terpusat, dan pelunasan terjadwal.">
+<meta property="og:title" content="Meri Songket — Warisan Tenun Pandai Sikek">
+<meta property="og:description" content="Koleksi ready dan pre-order songket Minangkabau. DP PO bebas, satu QRIS terpusat, pelunasan terjadwal.">
+<meta property="og:image" content="/img/foto1.png">
+<meta name="theme-color" content="#111111">
+<link rel="icon" href="/img/meri2.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@200;300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="announce">Songket asli Nagari Pandai Sikek &nbsp;·&nbsp; Ready &amp; Pre-Order &nbsp;·&nbsp; DP PO bebas</div>
+
+<header class="header" id="siteHeader">
+  <div class="header-top">
+    <div class="header-side left" id="headerLeft">
+      <button class="icon-btn mobile-only" id="menuBtn" aria-label="Buka menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+      <button class="icon-btn" id="searchBtn" aria-label="Cari produk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      </button>
+      <a class="concierge-link desktop-only" href="https://wa.me/6282383367739?text=Halo%20Meri%20Songket%2C%20saya%20ingin%20bertanya%20tentang%20koleksi%20songket." target="_blank" rel="noopener">Concierge</a>
+    </div>
+    <a class="brand" href="#home" aria-label="Meri Songket — Beranda">
+      <span>MERI</span>
+      <small>SONGKET · PANDAI SIKEK</small>
+    </a>
+    <div class="header-side right">
+      <button class="icon-btn" id="notifBtn" aria-label="Notifikasi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15L6 16Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>
+        <span class="badge hidden" id="notifBadge"></span>
+      </button>
+      <button class="icon-btn" id="wishBtn" aria-label="Wishlist">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9Z"/></svg>
+      </button>
+      <button class="icon-btn" id="accountBtn" aria-label="Akun">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg>
+        <span class="account-name" id="accountName"></span>
+      </button>
+      <div class="account-menu hidden" id="accountMenu" role="menu"></div>
+      <button class="icon-btn" id="cartBtn" aria-label="Keranjang">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8Z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/></svg>
+        <span class="badge hidden" id="cartBadge"></span>
+      </button>
+    </div>
+  </div>
+  <nav class="main-nav desktop-only" aria-label="Kategori utama">
+    <button class="nav-item" data-menu="koleksi">Koleksi</button>
+    <button class="nav-item" data-menu="ready">Ready</button>
+    <button class="nav-item" data-menu="po">Pre-Order</button>
+    <button class="nav-item" data-menu="motif">Motif</button>
+    <a class="nav-item" href="#penenun">Penenun</a>
+    <a class="nav-item" href="#cerita">Cerita</a>
+    <button class="nav-item" data-menu="layanan">Layanan</button>
+  </nav>
+  <nav class="main-nav admin-nav desktop-only hidden" id="adminNav" aria-label="Menu admin">
+    <a class="nav-item" href="#admin" data-admin-nav="stats">Ringkasan</a>
+    <a class="nav-item" href="#admin-orders" data-admin-nav="orders">Pesanan</a>
+    <a class="nav-item" href="#admin-verify" data-admin-nav="verify">Verifikasi Pembayaran</a>
+    <a class="nav-item" href="#admin-products" data-admin-nav="products">Produk</a>
+    <a class="nav-item" href="#admin-users" data-admin-nav="users">Pengguna</a>
+    <a class="nav-item" href="#admin-settings" data-admin-nav="settings">Pengaturan</a>
+  </nav>
+  <div class="mega-menu hidden" id="megaMenu" role="menu"></div>
+</header>
+
+<div class="mobile-drawer-wrap hidden" id="mobileDrawerWrap">
+  <div class="overlay" data-close-mobile></div>
+  <aside class="mobile-drawer" aria-label="Menu">
+    <button class="close" data-close-mobile aria-label="Tutup menu">×</button>
+    <div class="mobile-drawer-cols">
+      <nav class="mobile-links" id="mobileLinks">
+        <a href="#home">Beranda</a>
+        <a href="#koleksi">Koleksi</a>
+        <a href="#koleksi?type=ready">Ready</a>
+        <a href="#koleksi?type=po">Pre-Order</a>
+        <a href="#penenun">Penenun</a>
+        <a href="#cerita">Cerita</a>
+        <a href="#layanan">Layanan</a>
+        <a href="#wishlist">Wishlist</a>
+        <a href="#orders">Pesanan Saya</a>
+        <a href="#akun">Akun</a>
+      </nav>
+      <div class="mobile-tiles">
+        <a class="mobile-tile" href="#koleksi?type=ready"><img src="/img/generated-songket-hitam-emas.png" alt="Koleksi Ready"><span>Ready</span></a>
+        <a class="mobile-tile" href="#koleksi?type=po"><img src="/img/generated-songket-emas-merah.png" alt="Pre-Order"><span>Pre-Order</span></a>
+        <a class="mobile-tile" href="#penenun"><img src="/img/foto2.png" alt="Para Penenun"><span>Penenun</span></a>
+      </div>
+    </div>
+    <a class="mobile-concierge" href="https://wa.me/6282383367739" target="_blank" rel="noopener">Concierge WhatsApp</a>
+  </aside>
+</div>
+
+<div class="search-overlay hidden" id="searchOverlay" role="dialog" aria-label="Pencarian">
+  <button class="close search-close" id="searchClose" aria-label="Tutup pencarian">×</button>
+  <div class="search-inner">
+    <span class="eyebrow dark">Pencarian</span>
+    <input id="searchInput" type="search" placeholder="Cari motif, koleksi, ready, pre-order…" autocomplete="off">
+    <div class="search-suggest">
+      <span>Saran:</span>
+      <button data-search-suggest="Pucuk Rebung">Pucuk Rebung</button>
+      <button data-search-suggest="Ready">Ready</button>
+      <button data-search-suggest="Pre-Order">Pre-Order</button>
+      <button data-search-suggest="Selendang">Selendang</button>
+      <button data-search-suggest="Edisi Terbatas">Edisi Terbatas</button>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+</div>
+
+<div class="auth-wrap hidden" id="authWrap" role="dialog" aria-label="Masuk ke akun Meri">
+  <div class="overlay" data-close-auth></div>
+  <aside class="auth-panel">
+    <button class="close auth-close" data-close-auth aria-label="Tutup">×</button>
+    <h2 class="auth-title">Akun Saya</h2>
+    <section class="auth-block">
+      <h3>Saya sudah punya akun</h3>
+      <p class="auth-required">Kolom wajib*</p>
+      <form class="auth-form" id="loginForm">
+        <label>Email*<input class="auth-field" name="email" type="email" autocomplete="email" required></label>
+        <label>Password*
+          <span class="password-wrap"><input class="auth-field" name="password" type="password" autocomplete="current-password" required>
+          <button type="button" class="eye-btn" data-eye aria-label="Lihat password">◉</button></span>
+        </label>
+        <button type="button" class="auth-forgot" id="forgotBtn">Lupa password?</button>
+        <p class="auth-note hidden" id="forgotNote">Untuk keamanan, reset password dibantu admin. Hubungi <a href="https://wa.me/6282383367739" target="_blank" rel="noopener">Concierge WhatsApp</a> dengan email akun Anda.</p>
+        <p class="auth-error hidden" id="loginError"></p>
+        <button class="auth-btn black" type="submit">Masuk</button>
+      </form>
+    </section>
+    <section class="auth-block auth-new">
+      <h3>Saya belum punya akun</h3>
+      <p>Nikmati pengalaman yang lebih personal dengan membuat akun Meri Songket: pesanan, wishlist, dan pelacakan PO dalam satu tempat.</p>
+      <a class="auth-btn outline" href="#daftar" id="goRegister">Buat Akun Meri</a>
+    </section>
+  </aside>
+</div>
+<main id="app"></main>
+
+<footer class="footer" id="siteFooter">
+  <div class="footer-brand">MERI</div>
+  <p class="footer-tag">SONGKET · PANDAI SIKEK</p>
+  <div class="footer-cols">
+    <div>
+      <h4>Jelajahi</h4>
+      <a href="#koleksi">Semua Koleksi</a>
+      <a href="#koleksi?type=ready">Koleksi Ready</a>
+      <a href="#koleksi?type=po">Pre-Order &amp; DP Bebas</a>
+      <a href="#penenun">Para Penenun</a>
+      <a href="#cerita">Cerita Meri</a>
+    </div>
+    <div>
+      <h4>Layanan</h4>
+      <a href="#layanan">Perawatan Songket</a>
+      <a href="#layanan">Pengiriman</a>
+      <a href="#layanan">Pengembalian</a>
+      <a href="https://wa.me/6282383367739" target="_blank" rel="noopener">Concierge WhatsApp</a>
+    </div>
+    <div>
+      <h4>Bantuan</h4>
+      <a href="#orders">Pesanan Saya</a>
+      <a href="#wishlist">Wishlist</a>
+      <a href="#akun">Akun Saya</a>
+      <a href="#layanan">Pertanyaan Umum</a>
+      <p>Pembayaran melalui satu QRIS resmi toko.</p>
+    </div>
+    <div>
+      <h4>Atelier</h4>
+      <p>Kanang, Koto Tinggi,<br>Nagari Pandai Sikek, Tanah Datar,<br>Sumatera Barat</p>
+      <p><a href="https://wa.me/6282383367739" target="_blank" rel="noopener">WhatsApp +62 823 8336 7739</a></p>
+    </div>
+  </div>
+  <p class="copyright">© <span id="year"></span> Meri Songket. Warisan tenun Minangkabau, ditenun dengan tradisi.</p>
+</footer>
+
+<div class="drawer-wrap hidden" id="drawerWrap"><div class="overlay" data-close-drawer></div><aside class="drawer" id="drawer"></aside></div>
+<div class="modal-wrap hidden" id="modalWrap"><div class="overlay" data-close-modal></div><section class="modal" id="modal"></section></div>
+<div class="toast hidden" id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

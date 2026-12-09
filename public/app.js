@@ -1,0 +1,1706 @@
+'use strict';
+const $=s=>document.querySelector(s),app=$('#app');
+let user=null,products=[],categories=[],settings={qris_image:'',initial_payment_hours:24,settlement_grace_days:7},wishlistIds=new Set();
+let promo={banner:null,flash_sales:[],has_free_shipping_coupon:false,has_active_coupon:false};
+let cart=[];try{cart=JSON.parse(localStorage.getItem('meri_cart')||'[]').map(i=>({selected:true,...i}))}catch{cart=[]}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+const fmtDate=v=>v?new Date(v).toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short'}):'-';
+const fmtDay=v=>v?new Date(v).toLocaleDateString('id-ID',{dateStyle:'long'}):'-';
+function countdown(v){if(!v)return'';const ms=new Date(v)-Date.now();if(ms<0)return'lewat batas';const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5);return d>0?d+' hari '+h+' jam lagi':h+' jam lagi'}
+const PROVINCES=['Aceh','Sumatera Utara','Sumatera Barat','Riau','Kepulauan Riau','Jambi','Sumatera Selatan','Kepulauan Bangka Belitung','Bengkulu','Lampung','DKI Jakarta','Jawa Barat','Banten','Jawa Tengah','DI Yogyakarta','Jawa Timur','Bali','Nusa Tenggara Barat','Nusa Tenggara Timur','Kalimantan Barat','Kalimantan Tengah','Kalimantan Selatan','Kalimantan Timur','Kalimantan Utara','Sulawesi Utara','Gorontalo','Sulawesi Tengah','Sulawesi Barat','Sulawesi Selatan','Sulawesi Tenggara','Maluku','Maluku Utara','Papua','Papua Barat','Papua Selatan','Papua Tengah','Papua Pegunungan','Papua Barat Daya','Gorontalo'];
+const statusLabel={awaiting_payment:'Belum Bayar',proof_uploaded:'Menunggu Verifikasi Pembayaran',verified:'Pembayaran Terverifikasi',processing:'Sedang Ditenun / Diproses',awaiting_settlement:'Menunggu Pelunasan',paid_in_full:'Lunas',packing:'Dikemas',shipped:'Sedang Dikirim',completed:'Selesai',cancelled:'Dibatalkan'};
+async function api(path,opts={}){const r=await fetch(path,{headers:opts.body instanceof FormData?{}:{'Content-Type':'application/json'},...opts});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||'Terjadi kesalahan');return data}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),3400)}
+function saveCart(){localStorage.setItem('meri_cart',JSON.stringify(cart));updateBadges()}
+function updateBadges(){const n=cart.reduce((a,i)=>a+i.qty,0);$('#cartBadge').textContent=n;$('#cartBadge').classList.toggle('hidden',!n);
+ $('#accountName').textContent=user?(user.role==='admin'?'Admin':user.name.split(' ')[0]):'Masuk';applyRoleUI()}
+function applyRoleUI(){
+ const role=!user?'guest':user.role;
+ document.body.classList.remove('role-guest','role-user','role-admin');
+ document.body.classList.add('role-'+role);
+ const an=$('#adminNav');if(an)an.classList.toggle('hidden',role!=='admin');
+ renderMobileLinks();
+}
+function renderMobileLinks(){
+ const el=$('#mobileLinks');if(!el)return;
+ if(user&&user.role==='admin'){
+  el.innerHTML=[['#admin','Ringkasan'],['#admin-orders','Pesanan'],['#admin-verify','Verifikasi Pembayaran'],['#admin-products','Produk'],['#admin-users','Pengguna'],['#admin-settings','Pengaturan QRIS'],['#admin-notifications','Notifikasi'],['#akun','Akun & Password']]
+   .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')+'<a href="#" id="mobileLogout">Keluar</a>';
+ }else if(user){
+  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#orders','Pesanan Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya'],['#layanan','Layanan']]
+   .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')+'<a href="#" id="mobileLogout">Keluar</a>';
+ }else{
+  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#penenun','Penenun'],['#cerita','Cerita'],['#layanan','Layanan'],['#akun','Masuk / Daftar']]
+   .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('');
+ }
+ el.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMobile));
+ const lo=$('#mobileLogout');if(lo)lo.onclick=e=>{e.preventDefault();closeMobile();doLogout()};
+}
+async function doLogout(){
+ try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}
+ user=null;wishlistIds.clear();cart=[];saveCart();
+ const nb=$('#notifBadge');if(nb)nb.classList.add('hidden');
+ closeAccountMenu();closeDrawer();closeModal();applyRoleUI();
+ location.hash='#home';route();toast('Anda sudah keluar. Sampai jumpa lagi.');
+}
+function closeAccountMenu(){const m=$('#accountMenu');if(m)m.classList.add('hidden')}
+function toggleAccountMenu(){
+ const m=$('#accountMenu');if(!m)return;if(!user){openLoginDrawer();return}
+ if(!m.classList.contains('hidden')){closeAccountMenu();return}
+ const links=user.role==='admin'
+  ?[['#admin','Dashboard Admin'],['#admin-verify','Verifikasi Pembayaran'],['#admin-settings','Pengaturan QRIS'],['#akun','Akun & Password']]
+  :[['#orders','Pesanan Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya']];
+ m.innerHTML=`<div class="am-head"><b>${esc(user.name)}</b><small>${esc(user.email)} · ${user.role==='admin'?'Administrator':'Customer'}</small></div>`
+  +links.map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')
+  +'<button class="am-logout" id="menuLogout">Keluar</button>';
+ m.classList.remove('hidden');
+ m.querySelectorAll('a').forEach(a=>a.onclick=closeAccountMenu);
+ $('#menuLogout').onclick=doLogout;
+}
+let revealObserver=null;
+function initReveal(){
+ const els=document.querySelectorAll('#app .section-head,#app .card,#app .tile,#app .panel-editorial .panel-copy,#app .story-copy,#app .step,#app .service-cell,#app .weaver,#app .catalog-head,#app .detail-info,#app .panel');
+ if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches){
+  els.forEach(el=>el.classList.add('in'));return}
+ if(revealObserver)revealObserver.disconnect();
+ revealObserver=new IntersectionObserver(es=>es.forEach(e=>{
+  if(e.isIntersecting){e.target.classList.add('in');revealObserver.unobserve(e.target)}
+ }),{threshold:.08,rootMargin:'0px 0px -30px 0px'});
+ els.forEach((el,i)=>{el.classList.add('reveal');el.style.transitionDelay=(Math.min(i%4,3)*70)+'ms';revealObserver.observe(el)});
+}
+async function loadBase(){const [me,s,p,pr]=await Promise.all([api('/api/me'),api('/api/settings'),api('/api/products'),api('/api/promo').catch(()=>promo)]);
+ user=me.user;settings=s;products=p.products;categories=p.categories;promo=pr;applyPromoBanner();
+ if(user&&user.role!=='admin'){try{const w=await api('/api/wishlist');wishlistIds=new Set(w.products.map(x=>x.id))}catch{}} updateBadges();loadNotifBadge()}
+async function loadNotifBadge(){if(!user)return;try{const n=await api('/api/notifications');const c=n.notifications.filter(x=>!x.is_read).length;$('#notifBadge').textContent=c;$('#notifBadge').classList.toggle('hidden',!c)}catch{}}
+function applyPromoBanner(){
+ const el=document.querySelector('.announce');if(!el)return;
+ if(promo.banner&&promo.banner.text){
+  el.innerHTML='';const a=document.createElement('a');a.href=promo.banner.link||'#koleksi';a.textContent=promo.banner.text;a.style.color='inherit';el.appendChild(a);
+ }
+}
+let countdownTimer=null;
+function initCountdowns(){
+ if(countdownTimer)clearInterval(countdownTimer);
+ const tick=()=>{document.querySelectorAll('[data-countdown]').forEach(el=>{
+  const ms=new Date(el.dataset.countdown)-Date.now();
+  if(ms<=0){el.textContent='Berakhir';return}
+  const d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),mn=Math.floor(ms%36e5/6e4),sc=Math.floor(ms%6e4/1e3);
+  el.textContent=(d>0?d+' hari ':'')+String(h).padStart(2,'0')+':'+String(mn).padStart(2,'0')+':'+String(sc).padStart(2,'0');
+ })};
+ tick();countdownTimer=setInterval(tick,1000);
+}
+const WA_NUMBER='6282383367739';
+const waLink=(text)=>'https://wa.me/'+WA_NUMBER+'?text='+encodeURIComponent(text||'Halo Meri Songket, saya ingin bertanya tentang koleksi songket.');
+const refOf=p=>'MERI-'+String(p.id).padStart(4,'0');
+let catalogState={q:'',type:'',category:'',sort:'',min:'',max:''};
+function recentIds(){try{return JSON.parse(localStorage.getItem('meri_recent')||'[]')}catch{return[]}}
+function pushRecent(id){const ids=[id,...recentIds().filter(x=>x!==id)].slice(0,8);localStorage.setItem('meri_recent',JSON.stringify(ids))}
+function productCard(p){return`<article class="card">
+<div class="card-img" data-detail="${p.id}"><img loading="lazy" src="${esc(p.image||'/img/foto1.png')}" alt="${esc(p.name)}">
+<span class="tag">${p.flash?'Flash Sale':p.type==='ready'?'Ready':'Pre-Order'}</span>${p.is_example?'<span class="tag example">Contoh</span>':''}
+${user&&user.role==='admin'?'':`<button class="card-wish" data-wish="${p.id}" aria-label="Simpan ke wishlist">${wishlistIds.has(p.id)?'★':'☆'}</button>`}</div>
+<div class="card-body"><small class="card-cat">${esc(p.category)}</small>
+<h3 data-detail="${p.id}">${esc(p.name)}</h3>
+<div class="card-ref">Ref. ${refOf(p)}</div>
+<div class="price">${p.flash?`<span class="price-old">${rp(p.price)}</span> <b class="price-flash">${rp(p.flash.flash_price)}</b>`:rp(p.price)}</div>
+${p.flash?`<p class="card-note promo-note">Flash Sale · sisa kuota ${p.flash.remaining_quota}</p>`:''}
+${p.type==='po'?'<p class="card-note promo-note">PO DP Bebas</p>':''}
+${promo.has_free_shipping_coupon?'<p class="card-note promo-note">Gratis Ongkir dengan kupon</p>':''}
+${p.rating_count?`<p class="card-note card-rating">★ ${p.rating_avg} (${p.rating_count} penilaian)${p.sold_count?' · '+p.sold_count+' terjual':''}</p>`:(p.sold_count?`<p class="card-note card-rating">${p.sold_count} terjual</p>`:'')}
+<p class="card-note">${p.type==='ready'?(p.stock>0?'Stok tersedia '+p.stock:'Stok habis'):'Kuota PO '+p.stock+' · estimasi '+p.po_days+' hari'}</p>
+<div class="card-actions">${user&&user.role==='admin'?'<a class="text-link" href="#admin-products">Kelola di Admin</a>':p.stock>0?`<button class="text-link" data-add="${p.id}">Tambah ke Keranjang</button>`:'<span class="card-note">Tidak tersedia</span>'}</div>
+</div></article>`}
+function editorialPanel(img,eyebrow,title,text,href,cta,center){return`<section class="panel-editorial"><img class="bg" loading="lazy" src="${img}" alt="">
+<div class="panel-copy${center?' center':''}"><span class="eyebrow">${eyebrow}</span><h2>${title}</h2><p>${text}</p>
+<a class="btn light" href="${href}">${cta||'Selengkapnya'}</a></div></section>`}
+function promoSectionHTML(){
+ const sales=(promo.flash_sales||[]).filter(x=>x.items&&x.items.length);
+ if(!sales.length&&!promo.banner&&!promo.has_active_coupon)return'';
+ return`<section class="section promo-section"><div class="section-head"><span class="eyebrow dark">Promo Meri</span><h2>Penawaran Terbatas</h2><div class="rule"></div>
+ ${promo.has_active_coupon?'<p>Punya kode kupon? Masukkan kode Anda saat checkout untuk potongan harga atau gratis ongkir.</p>':''}</div>
+ ${sales.map(sale=>`<div class="flash-head"><h3>${esc(sale.name)}</h3>
+  <span class="flash-count">${sale.running?'Berakhir dalam':'Mulai dalam'} <b data-countdown="${esc(sale.running?sale.ends_at:sale.starts_at)}">-</b></span></div>
+  <div class="grid four">${sale.items.map(it=>productCard(it.product)).join('')}</div>`).join('')}
+ </section>`;
+}
+function renderHome(){
+ const recent=recentIds().map(id=>products.find(p=>p.id===id)).filter(Boolean);
+ app.innerHTML=`
+<section class="hero"><img class="hero-bg" src="/img/foto1.png" alt="Kain songket asli Meri dari Nagari Pandai Sikek">
+<div class="hero-copy"><span class="eyebrow">Songket Asli · Nagari Pandai Sikek</span>
+<h1>Warisan tenun,<br>ditenun untuk Anda.</h1>
+<p>Koleksi <b>Ready</b> siap dikirim dan <b>Pre-Order</b> ditenun khusus dengan <b>DP bebas</b> yang Anda tentukan sendiri. Estimasi penenunan dan batas pelunasan tertera jelas sejak awal.</p>
+<div class="hero-chips"><span>Ready Siap Kirim</span><span>PO DP Bebas</span><span>Bayar QRIS</span><span>Pengiriman Bisa Dilacak</span></div>
+<div class="hero-actions"><a class="btn light" href="#koleksi?type=ready">Lihat Koleksi Ready</a><a class="btn outline light-outline" href="#koleksi?type=po">Mulai Pre-Order</a></div>
+<p class="hero-note">Ragu memilih motif? <a class="text-link" href="${waLink('Halo Meri Songket, saya ingin dibantu memilih motif songket.')}" target="_blank" rel="noopener" style="color:#fff">Tanya Concierge via WhatsApp</a></p></div></section>
+<div class="trust-strip">
+<div class="trust-cell"><b>Asli Pandai Sikek</b><span>Ditenun tangan dengan alat tenun bukan mesin</span></div>
+<div class="trust-cell"><b>PO DP Bebas</b><span>Nominal DP Anda tentukan, jadwal pelunasan jelas</span></div>
+<div class="trust-cell"><b>Satu QRIS Terpusat</b><span>Bayar lalu unggah bukti untuk diverifikasi admin</span></div>
+<div class="trust-cell"><b>Bisa Dilacak</b><span>Nomor resi dan bukti ekspedisi tampil di pesanan Anda</span></div>
+</div>
+${promoSectionHTML()}
+
+<section class="section"><div class="section-head"><span class="eyebrow dark">Kurasi Terbaik</span><h2>Karya Pilihan</h2><div class="rule"></div>
+<p>Setiap helai ditenun perlahan dengan alat tenun bukan mesin. Koleksi ready siap dikirim setelah pembayaran terverifikasi; pre-order ditenun khusus untuk Anda.</p></div>
+<div class="grid four">${[...products.filter(x=>x.stock>0),...products.filter(x=>x.stock<=0)].slice(0,4).map(productCard).join('')}</div>
+<div style="text-align:center;margin-top:54px"><a class="btn outline" href="#koleksi">Lihat Semua Koleksi</a></div></section>
+
+<section class="section cream"><div class="section-head"><span class="eyebrow dark">Jelajahi Kreasi Meri</span><h2>Dunia Koleksi</h2><div class="rule"></div></div>
+<div class="tiles">
+<a class="tile" href="#koleksi?type=ready"><img loading="lazy" src="/img/generated-songket-hitam-emas.png" alt="Koleksi Ready"><span>Ready</span></a>
+<a class="tile" href="#koleksi?type=po"><img loading="lazy" src="/img/generated-songket-emas-merah.png" alt="Pre-Order"><span>Pre-Order</span></a>
+<a class="tile" href="#koleksi?category=${encodeURIComponent('Edisi Terbatas')}"><img loading="lazy" src="/img/detail-songket-emas.png" alt="Edisi Terbatas"><span>Edisi Terbatas</span></a>
+<a class="tile" href="#penenun"><img loading="lazy" src="/img/foto2.png" alt="Para Penenun"><span>Para Penenun</span></a>
+</div></section>
+
+${editorialPanel('/img/generated-songket-hitam-emas.png','Koleksi Ready','Siap Menemani<br>Hari Istimewa','Karya yang telah selesai ditenun dan menunggu pemiliknya. Bayar melalui satu QRIS terpusat, unggah bukti transfer, dan pesanan diproses setelah terverifikasi.','#koleksi?type=ready')}
+${editorialPanel('/img/generated-songket-emas-merah.png','Pre-Order · DP Bebas','Ditenun Khusus<br>Untuk Anda','Pilih motif, tentukan sendiri nominal DP Anda, dan ikuti estimasi penenunan serta batas pelunasan yang tertera jelas sejak awal.','#koleksi?type=po','Mulai Pre-Order',true)}
+${editorialPanel('/img/motif-pucuk-rebung.png','Motif Pandai Sikek','Makna di Setiap<br>Helai Benang','Pucuk rebung, kaluak limo, dan motif warisan lainnya membawa doa serta identitas budaya Ranah Minang bagi pemakainya.','#koleksi')}
+
+<section class="story" id="cerita"><img loading="lazy" src="/img/foto2.png" alt="Penenun songket Pandai Sikek">
+<div class="story-copy"><span class="eyebrow dark">Asal-Usul</span><h2>Seni menenun cahaya dari kaki Singgalang.</h2>
+<p>Di Nagari Pandai Sikek, menenun adalah bahasa jiwa yang diwariskan antargenerasi. Setiap helai songket dibuat perlahan dengan alat tenun bukan mesin, motif yang bermakna, dan ketelitian tangan para pengrajin.</p>
+<p>Marketplace ini menghubungkan koleksi ready, pesanan PO, pembayaran QRIS, dan pelacakan pesanan dalam satu pengalaman yang rapi.</p>
+<div class="stats"><div class="stat"><b>Ready</b>Siap dikirim setelah pembayaran terverifikasi</div>
+<div class="stat"><b>PO</b>DP bebas sesuai kemampuan Anda</div>
+<div class="stat"><b>QRIS</b>Satu pembayaran terpusat yang aman</div></div>
+<div style="margin-top:36px"><a class="text-link" href="#penenun">Kenali Para Penenun</a></div></div></section>
+
+<section class="section"><div class="section-head"><span class="eyebrow dark">Pre-Order</span><h2>Bagaimana PO Bekerja</h2><div class="rule"></div></div>
+<div class="steps">${[['01','Pilih Motif','Lihat kuota dan estimasi waktu penenunan pada setiap karya pre-order.'],['02','Tentukan DP','Nominal DP bebas Anda tentukan, tidak melebihi total PO.'],['03','Bayar QRIS','Bayar ke satu QRIS terpusat lalu unggah bukti transfer untuk diverifikasi.'],['04','Pelunasan Terjadwal','Selesaikan sisa pembayaran sebelum batas pelunasan yang tertera.']].map(x=>`<div class="step"><span class="num">${x[0]}</span><h3>${x[1]}</h3><p>${x[2]}</p></div>`).join('')}</div></section>
+
+${recent.length?`<section class="section cream"><div class="section-head"><span class="eyebrow dark">Baru Dilihat</span><h2>Lanjutkan Melihat</h2><div class="rule"></div></div><div class="grid four">${recent.slice(0,4).map(productCard).join('')}</div></section>`:''}
+
+<div class="services-strip">
+<div class="service-cell"><div class="glyph">✦</div><h3>Concierge</h3><p>Tim kami membantu memilih motif dan merencanakan pesanan khusus.</p><a class="text-link" href="${waLink()}" target="_blank" rel="noopener">Hubungi Kami</a></div>
+<div class="service-cell"><div class="glyph">◇</div><h3>Perawatan</h3><p>Panduan merawat songket agar kilau benangnya bertahan lama.</p><a class="text-link" href="#layanan">Selengkapnya</a></div>
+<div class="service-cell"><div class="glyph">▣</div><h3>Pengiriman</h3><p>Pesanan dikemas dengan hati-hati setelah pembayaran terverifikasi.</p><a class="text-link" href="#layanan">Selengkapnya</a></div>
+<div class="service-cell"><div class="glyph">↺</div><h3>Pengembalian</h3><p>Ketentuan pengembalian untuk produk yang tidak sesuai pesanan.</p><a class="text-link" href="#layanan">Selengkapnya</a></div>
+</div>`}
+function catalogTitle(){return catalogState.type==='ready'?'Koleksi Ready':catalogState.type==='po'?'Pre-Order':'Koleksi Meri'}
+async function renderCatalog(){
+ app.innerHTML=`
+<div class="catalog-head"><span class="eyebrow dark">Meri Songket · Pandai Sikek</span>
+<h1 id="catalogTitle">${catalogTitle()}</h1><div class="rule"></div>
+<p>Karya tenun tangan dari Nagari Pandai Sikek. Koleksi ready siap dikirim; pre-order ditenun khusus dengan DP yang Anda tentukan sendiri.</p>
+<div class="tabs-line">
+<button class="tab-line ${!catalogState.type?'active':''}" data-cat-type="">Semua</button>
+<button class="tab-line ${catalogState.type==='ready'?'active':''}" data-cat-type="ready">Ready</button>
+<button class="tab-line ${catalogState.type==='po'?'active':''}" data-cat-type="po">Pre-Order</button>
+</div></div>
+<div class="catalog-toolbar">
+<button class="filter-btn" id="filterBtn">☰ Filter</button>
+<span class="catalog-count" id="catalogCount"></span>
+<select class="sort-select" id="sortSelect" aria-label="Urutkan">
+<option value="">Urutan Pilihan</option>
+<option value="price_asc" ${catalogState.sort==='price_asc'?'selected':''}>Harga Terendah</option>
+<option value="price_desc" ${catalogState.sort==='price_desc'?'selected':''}>Harga Tertinggi</option>
+<option value="newest" ${catalogState.sort==='newest'?'selected':''}>Terbaru</option>
+</select></div>
+<section class="catalog-section"><div class="grid" id="catalogGrid"></div></section>`;
+ document.querySelectorAll('[data-cat-type]').forEach(b=>b.onclick=()=>{catalogState.type=b.dataset.catType;renderCatalog()});
+ $('#sortSelect').onchange=e=>{catalogState.sort=e.target.value;loadCatalog()};
+ $('#filterBtn').onclick=openFilterDrawer;
+ loadCatalog();
+}
+async function loadCatalog(){
+ const q=new URLSearchParams();
+ if(catalogState.q)q.set('q',catalogState.q);
+ if(catalogState.type)q.set('type',catalogState.type);
+ if(catalogState.category)q.set('category',catalogState.category);
+ if(catalogState.sort)q.set('sort',catalogState.sort);
+ const d=await api('/api/products?'+q);
+ let list=d.products;
+ if(catalogState.min)list=list.filter(p=>p.price>=Number(catalogState.min));
+ if(catalogState.max)list=list.filter(p=>p.price<=Number(catalogState.max));
+ const grid=$('#catalogGrid');if(!grid)return;
+ grid.innerHTML=list.length?list.map(productCard).join(''):'<p class="empty-note" style="grid-column:1/-1">Tidak ada karya yang cocok dengan filter Anda.</p>';
+ const c=$('#catalogCount');if(c)c.textContent=list.length+' Produk';
+ const t=$('#catalogTitle');if(t)t.textContent=catalogState.category||catalogTitle();
+ setTimeout(initReveal,30);
+}
+function openFilterDrawer(){
+ openDrawer(`<span class="eyebrow dark">Filter</span>
+ <h2 style="font-size:38px;margin:12px 0 8px">Saring Koleksi</h2>
+ <details class="filter-group" open><summary>Jenis Koleksi</summary><div class="filter-opts">
+ ${[['','Semua'],['ready','Ready'],['po','Pre-Order']].map(x=>`<label><input type="radio" name="fType" value="${x[0]}" ${catalogState.type===x[0]?'checked':''}> ${x[1]}</label>`).join('')}
+ </div></details>
+ <details class="filter-group" open><summary>Kategori</summary><div class="filter-opts">
+ <label><input type="radio" name="fCat" value="" ${!catalogState.category?'checked':''}> Semua kategori</label>
+ ${categories.map(c=>`<label><input type="radio" name="fCat" value="${esc(c)}" ${catalogState.category===c?'checked':''}> ${esc(c)}</label>`).join('')}
+ </div></details>
+ <details class="filter-group" open><summary>Rentang Harga</summary>
+ <div class="price-range">
+ <input class="field" id="fMin" type="number" min="0" placeholder="Minimum" value="${esc(catalogState.min)}">
+ <input class="field" id="fMax" type="number" min="0" placeholder="Maksimum" value="${esc(catalogState.max)}">
+ </div></details>
+ <details class="filter-group"><summary>Pencarian</summary>
+ <input class="field" id="fQ" placeholder="Nama motif atau koleksi" value="${esc(catalogState.q)}" style="margin-top:16px">
+ </details>
+ <div style="display:grid;gap:12px;margin-top:28px">
+ <button class="btn" id="applyFilter">Terapkan Filter</button>
+ <button class="btn outline" id="resetFilter">Atur Ulang</button></div>`);
+ $('#applyFilter').onclick=()=>{
+  catalogState.type=document.querySelector('[name=fType]:checked')?.value||'';
+  catalogState.category=document.querySelector('[name=fCat]:checked')?.value||'';
+  catalogState.min=$('#fMin').value;catalogState.max=$('#fMax').value;catalogState.q=$('#fQ').value.trim();
+  closeDrawer();renderCatalog()};
+ $('#resetFilter').onclick=()=>{catalogState={q:'',type:'',category:'',sort:'',min:'',max:''};closeDrawer();renderCatalog()};
+}
+function accordion(title,body,open){return`<details ${open?'open':''}><summary>${title}</summary><div class="acc-body">${body}</div></details>`}
+async function renderProduct(id){
+ const {product:p}=await api('/api/products/'+id);
+ pushRecent(p.id);
+ const gallery=[p.image,'/img/detail-songket-emas.png','/img/proses-penatapan.png','/img/foto3.png'].filter((v,i,a)=>v&&a.indexOf(v)===i);
+ const related=products.filter(x=>x.id!==p.id&&(x.category===p.category||x.type===p.type)).slice(0,3);
+ const fallback=products.filter(x=>x.id!==p.id).slice(0,3);
+ const rel=related.length?related:fallback;
+ app.innerHTML=`
+<nav class="breadcrumb"><a href="#home">Beranda</a> &nbsp;/&nbsp; <a href="#koleksi">Koleksi</a> &nbsp;/&nbsp; <a href="#koleksi?category=${encodeURIComponent(p.category)}">${esc(p.category)}</a> &nbsp;/&nbsp; ${esc(p.name)}</nav>
+<section class="detail-page">
+<div>
+<div class="gallery-main"><img id="galleryMain" src="${esc(gallery[0])}" alt="${esc(p.name)}"></div>
+<div class="gallery-thumbs">${gallery.map((g,i)=>`<button class="${i===0?'active':''}" data-gallery="${esc(g)}" aria-label="Foto ${i+1}"><img loading="lazy" src="${esc(g)}" alt=""></button>`).join('')}</div>
+</div>
+<div class="detail-info">
+${p.flash?`<div class="flash-bar"><span class="flash-bar-title">Flash Sale</span><span class="flash-bar-count">Berakhir dalam <b data-countdown="${esc(p.flash.ends_at)}">-</b></span><span class="flash-bar-quota">Sisa kuota ${p.flash.remaining_quota}</span></div>`:''}
+<div class="price-row">
+ <div class="price">${p.flash?`<b class="price-flash">${rp(p.flash.flash_price)}</b> <span class="price-old">${rp(p.price)}</span> <span class="discount-badge">-${Math.max(1,Math.round((1-p.flash.flash_price/p.price)*100))}%</span>`:`<b>${rp(p.price)}</b>`}
+ ${promo.has_active_coupon?'<span class="voucher-note">Harga dapat lebih hemat dengan kupon saat checkout</span>':''}</div>
+ <div class="price-side"><span class="sold-count">${p.sold_count||0} Terjual</span>
+ ${user&&user.role==='admin'?'':`<button class="wish-btn" data-wish="${p.id}" aria-label="Simpan ke wishlist">${wishlistIds.has(p.id)?'♥':'♡'}</button>`}</div>
+</div>
+<div class="detail-meta"><span class="meta-chip">Ref. ${refOf(p)}</span><span class="meta-chip">${esc(p.category)}</span>${p.is_example?'<span class="meta-chip example">Data Contoh</span>':''}<span class="status-badge ${p.type==='ready'?'ready':'po'}">${p.type==='ready'?'Ready':'Pre-Order'}</span></div>
+<h1>${esc(p.name)}</h1>
+<div class="rating-row">
+ ${p.rating_count?`<a href="#penilaianProduk" class="rating-link"><b>★ ${p.rating_avg}</b><span>${p.rating_count} Penilaian</span></a>`:'<span class="rating-link muted-link"><b>★ -</b><span>Belum ada penilaian</span></span>'}
+ <span class="rating-sep"></span><span><b>${p.sold_count||0}</b> Terjual</span>
+ <span class="rating-sep"></span><span>${p.type==='ready'?'Stok '+p.stock:'Kuota PO '+p.stock}</span>
+</div>
+<div class="info-rows">
+ <div class="info-row"><span class="info-ico" aria-hidden="true">➤</span><div><b>${p.type==='ready'?'Siap dikirim setelah pembayaran terverifikasi':'Ditenun khusus ±'+p.po_days+' hari, lalu dikirim setelah lunas'}</b><small>Estimasi tiba dan ongkir dihitung saat checkout berdasarkan alamat dan ekspedisi pilihan Anda.</small></div><span class="info-chev">›</span></div>
+ <div class="info-row"><span class="info-ico" aria-hidden="true">✓</span><div><b>Songket asli Nagari Pandai Sikek</b><small>Ditenun tangan · bayar melalui satu QRIS terpusat · pengiriman bisa dilacak dengan nomor resi.</small></div><span class="info-chev">›</span></div>
+</div>
+<dl class="detail-facts" aria-label="Informasi produk">
+<div class="fact"><dt>Status</dt><dd><b>${p.type==='ready'?'Ready':'Pre-Order'}</b><small>${p.type==='ready'?'Siap dikirim':'Ditenun khusus untuk Anda'}</small></dd></div>
+<div class="fact"><dt>${p.type==='ready'?'Stok tersedia':'Kuota tersisa'}</dt><dd><b>${p.stock}</b><small>${p.stock<1?'Saat ini tidak tersedia':p.type==='ready'?'Dapat langsung dipesan':'Slot penenunan yang masih dibuka'}</small></dd></div>
+${p.type==='po'?`<div class="fact"><dt>Estimasi penenunan</dt><dd><b>${p.po_days} hari</b><small>Sejak pembayaran awal terverifikasi</small></dd></div>`:''}
+<div class="fact"><dt>Berat produk</dt><dd><b>${p.weight_grams||500} gram</b><small>Ongkir dihitung saat checkout</small></dd></div>
+<div class="fact"><dt>${p.type==='ready'?'Pembayaran':'DP Pre-Order'}</dt><dd><b>${p.type==='ready'?'Dibayar penuh':'Bebas Anda tentukan'}</b><small>${p.type==='ready'?'Melalui satu QRIS terpusat':'Batas pelunasan tertera jelas saat checkout'}</small></dd></div>
+</dl>
+<button class="selector-row" data-scroll-acc>Motif &amp; Material <span>›</span></button>
+<button class="selector-row" data-scroll-acc>Ukuran &amp; Personalisasi <span>›</span></button>
+${user&&user.role==='admin'?'<div class="detail-cta"><a class="btn" href="#admin-products">Kelola Produk di Admin</a></div>':`
+<div class="qty-row"><span style="letter-spacing:.2em;text-transform:uppercase;font-size:11px">Jumlah</span>
+<div class="qty"><button id="qtyMinus" aria-label="Kurangi">−</button><span id="qtyVal">1</span><button id="qtyPlus" aria-label="Tambah">+</button></div>
+<button class="card-wish" style="position:static" data-wish="${p.id}" aria-label="Wishlist">${wishlistIds.has(p.id)?'★':'☆'}</button></div>
+<label style="display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#4c473c;margin-bottom:18px">Catatan personalisasi / hadiah (opsional)
+<input class="field" id="giftNote" placeholder="Mis. kartu ucapan, warna benang, ukuran"></label>
+<div class="detail-cta">
+<button class="btn" id="addCartBtn" ${p.stock<1?'disabled':''}>${p.stock<1?'Tidak Tersedia':'Tambah ke Keranjang'}</button>
+<button class="btn outline" id="buyNowBtn" ${p.stock<1?'disabled':''}>${p.type==='po'?'Pre-Order Sekarang':'Beli Sekarang'}</button>
+</div>`}
+<div class="concierge-card"><b style="letter-spacing:.18em;text-transform:uppercase;font-size:11px">Layanan Concierge</b><br>
+Ingin bertanya tentang motif, warna, atau pesanan khusus? Tim Meri siap membantu.
+<div style="margin-top:14px"><a class="text-link" href="${waLink('Halo Meri Songket, saya ingin bertanya tentang '+p.name+' (Ref. '+refOf(p)+').')}" target="_blank" rel="noopener">Chat WhatsApp</a></div></div>
+<div class="accordion" id="detailAccordion">
+${accordion('Deskripsi',esc(p.description||'Karya tenun tangan dari Nagari Pandai Sikek.'),true)}
+${accordion('Makna Motif','Motif songket Pandai Sikek diwariskan antargenerasi dan membawa makna doa, keteguhan, serta identitas budaya Minangkabau. Setiap helai ditenun dengan alat tenun bukan mesin sehingga tidak ada dua karya yang persis sama.')}
+${accordion('Perawatan','Simpan terlipat dengan kertas bebas asam di tempat kering, jauhkan dari sinar matahari langsung. Angin-anginkan secara berkala dan hindari mencuci dengan mesin; untuk noda, konsultasikan dengan penatu profesional yang berpengalaman menangani kain tenun.')}
+${accordion('Pengiriman & Pengembalian','Pesanan diproses setelah pembayaran terverifikasi dan dikemas dengan hati-hati. Ketentuan pengiriman dan pengembalian selengkapnya ada di halaman Layanan; hubungi concierge bila ada kendala pada pesanan Anda.')}
+</div>
+</div></section>
+<section class="section reviews-section" id="penilaianProduk">
+<div class="reviews-head"><span class="eyebrow dark">Penilaian Produk</span>
+${p.rating_count?`<h2><span class="rating-big">${p.rating_avg}</span> <span class="stars-gold">${'★'.repeat(Math.round(p.rating_avg))}${'☆'.repeat(5-Math.round(p.rating_avg))}</span></h2>
+<p class="muted">${p.rating_count} penilaian dari customer yang pesanannya selesai · ${p.sold_count||0} terjual</p>
+<div class="rating-breakdown">${(p.rating_breakdown||[]).map(b=>`<div class="rb-row"><span>${b.star} ★</span><div class="rb-bar"><i style="width:${p.rating_count?Math.round(b.count/p.rating_count*100):0}%"></i></div><small>${b.count}</small></div>`).join('')}</div>`
+:`<h2>Belum Ada Penilaian</h2><p class="muted">Belum ada customer yang menilai produk ini. Penilaian hanya berasal dari pesanan yang sudah selesai diterima, jadi yang tampil di sini adalah pengalaman asli pembeli.</p>`}
+</div>
+${p.rating_count?`<div class="reviews-tools">
+ <input class="field" id="reviewSearch" type="search" placeholder="Cari ulasan..." aria-label="Cari ulasan">
+ <select class="field" id="reviewFilter" aria-label="Filter ulasan">
+  <option value="">Semua bintang</option><option value="5">5 bintang</option><option value="4">4 bintang</option>
+  <option value="3">3 bintang</option><option value="2">2 bintang</option><option value="1">1 bintang</option>
+  <option value="photo">Ada foto</option><option value="reply">Dibalas admin</option>
+ </select></div>
+<div class="reviews-list" id="reviewsList">
+${p.reviews.map(r=>`<article class="review-item" data-rating="${r.rating}" data-photo="${r.image_path?1:0}" data-reply="${r.admin_reply?1:0}" data-text="${esc(((r.comment||'')+' '+(r.admin_reply||'')+' '+r.name).toLowerCase())}">
+ <div class="review-avatar" aria-hidden="true">${esc((r.name||'C').slice(0,1).toUpperCase())}</div>
+ <div class="review-main">
+  <div class="review-top"><b>${esc(r.name)}</b><small class="muted">${fmtDay(r.created_at)}</small></div>
+  <div class="stars-gold" aria-label="${r.rating} dari 5 bintang">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</div>
+  <small class="muted">Pembelian terverifikasi · ${r.item_type==='po'?'Pre-Order':'Ready'}</small>
+  ${r.comment?`<p>${esc(r.comment)}</p>`:''}
+  ${r.image_path?`<a href="${esc(r.image_path)}" target="_blank" rel="noopener"><img class="review-photo" loading="lazy" src="${esc(r.image_path)}" alt="Foto ulasan customer"></a>`:''}
+  ${r.admin_reply?`<div class="admin-reply"><b>Balasan Meri Songket</b><small>${r.admin_reply_at?fmtDay(r.admin_reply_at):''}</small><p>${esc(r.admin_reply)}</p></div>`:''}
+ </div></article>`).join('')}
+<p class="muted hidden" id="reviewsEmpty">Tidak ada ulasan yang cocok dengan pencarian/filter.</p>
+</div>`:''}
+</section>
+<section class="section cream"><div class="section-head"><span class="eyebrow dark">Lengkapi Koleksi</span><h2>Anda Mungkin Juga Suka</h2><div class="rule"></div></div>
+<div class="grid">${rel.map(productCard).join('')}</div></section>
+${user&&user.role==='admin'?'':`<div class="sticky-bar product-action-bar" id="stickyBar">
+<a class="action-icon" href="${waLink('Halo Meri Songket, saya ingin bertanya tentang '+p.name+' (Ref. '+refOf(p)+').')}" target="_blank" rel="noopener" aria-label="Chat concierge WhatsApp"><span aria-hidden="true">✉</span><small>Chat</small></a>
+<button class="action-icon" id="stickyAdd" ${p.stock<1?'disabled':''} aria-label="Tambah ke keranjang"><span aria-hidden="true">🛒</span><small>Keranjang</small></button>
+<button class="btn buy-btn" id="stickyBuy" ${p.stock<1?'disabled':''}>${p.stock<1?'Tidak Tersedia':(p.type==='po'?'Pre-Order Sekarang':'Beli Sekarang')}<small>${rp(p.flash?p.flash.flash_price:p.price)}</small></button>
+</div>`}`;
+ let qty=1;
+ const setQty=v=>{qty=Math.max(1,Math.min(p.stock||1,v));$('#qtyVal').textContent=qty};
+ const qm=$('#qtyMinus'),qp=$('#qtyPlus');if(qm)qm.onclick=()=>setQty(qty-1);if(qp)qp.onclick=()=>setQty(qty+1);
+ document.querySelectorAll('[data-gallery]').forEach(b=>b.onclick=()=>{
+  const main=$('#galleryMain');if(!main||main.getAttribute('src')===b.dataset.gallery)return;
+  document.querySelectorAll('[data-gallery]').forEach(x=>x.classList.toggle('active',x===b));
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){main.src=b.dataset.gallery;return}
+  main.classList.add('switching');
+  setTimeout(()=>{main.src=b.dataset.gallery;main.onload=()=>main.classList.remove('switching');setTimeout(()=>main.classList.remove('switching'),260)},170)});
+ document.querySelectorAll('[data-scroll-acc]').forEach(b=>b.onclick=()=>$('#detailAccordion').scrollIntoView({behavior:'smooth'}));
+ const addToCart=(goCheckout)=>{
+  const note=($('#giftNote')?.value||'').trim();
+  const ex=cart.find(i=>i.product_id===p.id);
+  if(ex){if(ex.qty+qty>p.stock)return toast('Stok/kuota tidak mencukupi');ex.qty+=qty}
+  else cart.push({product_id:p.id,qty});
+  if(note)sessionStorage.setItem('meri_gift_note',note);
+  saveCart();toast(p.name+' masuk keranjang');
+  if(goCheckout)location.hash='#checkout';else showCart()};
+ const ab=$('#addCartBtn');if(ab)ab.onclick=()=>addToCart(false);
+ const bb=$('#buyNowBtn');if(bb)bb.onclick=()=>addToCart(true);
+ const sb=$('#stickyAdd');if(sb)sb.onclick=()=>addToCart(false);
+ const sbuy=$('#stickyBuy');if(sbuy)sbuy.onclick=()=>addToCart(true);
+ const rSearch=$('#reviewSearch'),rFilter=$('#reviewFilter');
+ const applyReviewFilter=()=>{const q=(rSearch?.value||'').trim().toLowerCase(),f=rFilter?.value||'';let visible=0;
+  document.querySelectorAll('.review-item').forEach(el=>{
+   const okQ=!q||el.dataset.text.includes(q);
+   const okF=!f||(f==='photo'?el.dataset.photo==='1':f==='reply'?el.dataset.reply==='1':el.dataset.rating===f);
+   const show=okQ&&okF;el.classList.toggle('hidden',!show);if(show)visible++});
+  const empty=$('#reviewsEmpty');if(empty)empty.classList.toggle('hidden',visible>0)};
+ if(rSearch)rSearch.oninput=applyReviewFilter;
+ if(rFilter)rFilter.onchange=applyReviewFilter;
+ const bar=$('#stickyBar');if(!bar)return;
+ const onScroll=()=>{if(!document.body.contains(bar)){window.removeEventListener('scroll',onScroll);return}
+  bar.classList.toggle('show',window.scrollY>720)};
+ window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+}
+function showDetail(id){location.hash='#produk-'+id}
+function renderStory(){
+ app.innerHTML=`
+${editorialPanel('/img/foto3.png','Cerita Meri','Rumah Tenun<br>Pandai Sikek','Dari kaki Gunung Singgalang, tradisi menenun diwariskan dari ibu ke anak perempuan selama berabad-abad.','#koleksi','Lihat Koleksi',true)}
+<section class="story"><img loading="lazy" src="/img/foto2.png" alt="Penenun songket">
+<div class="story-copy"><span class="eyebrow dark">Asal-Usul</span><h2>Seni menenun cahaya.</h2>
+<p>Di Nagari Pandai Sikek, menenun bukan sekadar pekerjaan — ia adalah bahasa jiwa. Setiap motif adalah narasi filosofis, dikerjakan dengan benang pilihan dan ketelitian tangan para pengrajin.</p>
+<p>Meri Songket menghadirkan karya para penenun dalam dua cara: koleksi ready yang siap menemani hari istimewa, dan pre-order yang ditenun khusus mengikuti keinginan Anda.</p>
+<div class="stats"><div class="stat"><b>ATBM</b>Alat tenun bukan mesin</div><div class="stat"><b>PO</b>Ditenun khusus untuk Anda</div><div class="stat"><b>QRIS</b>Satu pembayaran terpusat</div></div>
+</div></section>
+<section class="section"><div class="section-head"><span class="eyebrow dark">Proses Pembuatan</span><h2>Dari Benang Menjadi Warisan</h2><div class="rule"></div></div>
+<div class="tiles">
+${[['/img/proses-pemilihan-benang.png','Pemilihan Benang'],['/img/proses-perencanaan-motif.png','Perencanaan Motif'],['/img/proses-menghani.png','Menghani'],['/img/proses-penatapan.png','Penenunan']].map(x=>`<div class="tile"><img loading="lazy" src="${x[0]}" alt="${x[1]}"><span>${x[1]}</span></div>`).join('')}
+</div></section>`;
+}
+function renderWeavers(){
+ app.innerHTML=`
+<div class="catalog-head"><span class="eyebrow dark">Atelier Meri</span><h1>Para Penenun</h1><div class="rule"></div>
+<p>Tangan-tangan terampil di Nagari Pandai Sikek yang menjaga warisan motif tetap hidup, helai demi helai.</p></div>
+<section class="section" style="padding-top:50px"><div class="weavers">
+${[['/img/penenun-nurhayati.png','Penenun Pandai Sikek'],['/img/penenun-fatimah.png','Penenun Pandai Sikek'],['/img/penenun-siti-aminah.png','Penenun Pandai Sikek'],['/img/penenun-rosna.png','Penenun Pandai Sikek']].map(x=>`<div class="weaver"><img loading="lazy" src="${x[0]}" alt="${x[1]}"><h3>${x[1]}</h3><p>Nagari Pandai Sikek</p></div>`).join('')}
+</div>
+<div style="text-align:center;margin-top:60px"><a class="btn outline" href="#koleksi?type=po">Pesan Karya Pre-Order</a></div></section>
+${editorialPanel('/img/proses-penyelesaian.png','Penyelesaian Akhir','Ketelitian di<br>Setiap Detail','Setiap karya diperiksa motif dan teksturnya sebelum dikemas dan dikirim kepada pemiliknya.','#layanan')}`;
+}
+function renderServices(){
+ app.innerHTML=`
+<div class="catalog-head"><span class="eyebrow dark">Layanan Meri</span><h1>Perawatan & Layanan</h1><div class="rule"></div>
+<p>Kami mendampingi Anda sebelum, selama, dan setelah pesanan — dari memilih motif hingga merawat songket Anda.</p></div>
+<section class="section" style="padding-top:40px"><div class="faq accordion" style="border-top:0">
+${accordion('Concierge & Pesanan Khusus',`Tim kami membantu memilih motif, warna, dan merencanakan pesanan khusus atau hadiah. Hubungi kami melalui <a class="text-link" href="${waLink()}" target="_blank" rel="noopener">WhatsApp Concierge</a>.`,true)}
+${accordion('Cara Pre-Order & DP Bebas','Pilih karya pre-order, tentukan sendiri nominal DP saat checkout, lalu bayar melalui satu QRIS terpusat dan unggah bukti transfer. Estimasi selesai dan batas pelunasan tertera jelas pada pesanan Anda; sisa pembayaran dilunasi sebelum batas tersebut.')}
+${accordion('Pembayaran QRIS','Seluruh pembayaran dilakukan melalui satu QRIS resmi toko yang tampil pada detail pesanan. Setelah membayar, unggah bukti transfer agar admin dapat memverifikasinya. Jangan membayar ke rekening atau QRIS lain di luar yang tampil di situs ini.')}
+${accordion('Perawatan Songket','Simpan terlipat dengan kertas bebas asam di tempat kering dan jauh dari sinar matahari langsung. Angin-anginkan secara berkala, hindari mencuci dengan mesin, dan konsultasikan noda kepada penatu profesional yang berpengalaman menangani kain tenun.')}
+${accordion('Pengiriman','Pesanan ready diproses setelah pembayaran terverifikasi; pesanan pre-order dikirim setelah pelunasan terverifikasi dan karya selesai ditenun. Setiap karya dikemas dengan hati-hati. Rincian ongkos dan estimasi pengiriman dikonfirmasi admin melalui WhatsApp.')}
+${accordion('Pengembalian','Apabila karya yang diterima tidak sesuai dengan pesanan, hubungi concierge kami sesegera mungkin dengan foto dan nomor pesanan agar dapat kami tindak lanjuti. Karya pre-order yang ditenun khusus mengikuti ketentuan yang disepakati saat pemesanan.')}
+${accordion('Pertanyaan Umum','<b>Apakah harus login untuk melihat koleksi?</b> Tidak. Anda bebas menjelajah dan mengisi keranjang; login hanya diperlukan saat checkout.<br><br><b>Berapa DP untuk PO?</b> Bebas Anda tentukan, tidak melebihi total PO.<br><br><b>Di mana melihat batas pelunasan?</b> Pada detail pesanan di menu Pesanan Saya, lengkap dengan hitung mundurnya.')}
+</div>
+<div style="text-align:center;margin-top:56px"><a class="btn" href="${waLink()}" target="_blank" rel="noopener">Hubungi Concierge</a></div>
+</section>`;
+}
+
+function openModal(html){$('#modal').innerHTML='<button class="close" data-close-modal>×</button>'+html;$('#modalWrap').classList.remove('hidden')}
+function closeModal(){$('#modalWrap').classList.add('hidden')}
+function openDrawer(html){$('#drawer').innerHTML='<button class="close" data-close-drawer>×</button>'+html;$('#drawerWrap').classList.remove('hidden')}
+function closeDrawer(){$('#drawerWrap').classList.add('hidden')}
+function cartLines(){return cart.map(i=>({...i,product:products.find(p=>p.id===i.product_id)})).filter(i=>i.product)}
+function selectedLines(){return cartLines().filter(i=>i.selected!==false)}
+function lineTotal(p,qty){if(!p.flash)return p.price*qty;const fq=Math.min(qty,p.flash.remaining_quota);return fq*p.flash.flash_price+(qty-fq)*p.price}
+function linesTotals(lines){let ready=0,po=0,maxDays=0,weight=0;lines.forEach(({product:p,qty})=>{weight+=(p.weight_grams||500)*qty;const lt=lineTotal(p,qty);if(p.type==='ready')ready+=lt;else{po+=lt;maxDays=Math.max(maxDays,p.po_days)}});return{ready,po,total:ready+po,maxDays,weight}}
+function cartTotals(){return linesTotals(cartLines())}
+function showCart(){if(user&&user.role==='admin'){location.hash='#admin';return}const lines=cartLines(),sel=selectedLines(),t=linesTotals(sel);
+ const nSel=sel.reduce((a,i)=>a+i.qty,0);
+ openDrawer(`<span class="eyebrow">Keranjang Belanja</span><h2 style="font-size:38px;font-weight:300">Keranjang Saya</h2>
+ ${lines.length?`<label class="check-row"><input type="checkbox" id="selectAll" ${sel.length===lines.length?'checked':''}> Pilih semua produk</label>
+ <div class="cart-shop">MERI SONGKET · Pandai Sikek</div>
+ ${lines.map(({product:p,qty,selected})=>`<div class="cart-item">
+  <input type="checkbox" class="cart-check" data-select="${p.id}" ${selected!==false?'checked':''} aria-label="Pilih ${esc(p.name)}">
+  <img src="${esc(p.image)}" alt="${esc(p.name)}">
+  <div class="cart-item-info"><b>${esc(p.name)}</b><br><small>${p.type==='ready'?'Ready · siap kirim':'Pre-Order · estimasi '+p.po_days+' hari'} · ${(p.weight_grams||500)} gram</small>
+  <div class="cart-price">${p.flash?`<span class="price-old">${rp(p.price)}</span> <b class="price-flash">${rp(p.flash.flash_price)}</b>` :rp(p.price)} <span class="muted">× ${qty} =</span> <b>${rp(lineTotal(p,qty))}</b></div>
+  <div class="qty"><button data-qty="${p.id}|-1" aria-label="Kurangi">−</button>${qty}<button data-qty="${p.id}|1" aria-label="Tambah">+</button></div></div>
+  <button class="icon-btn" data-remove="${p.id}" aria-label="Hapus">×</button></div>`).join('')}
+ <div class="cart-sticky">
+  <div><small class="muted">Total (${nSel} produk dipilih)</small><div class="cart-total">${rp(t.total)}</div>
+  ${t.po?`<small class="muted">Termasuk PO ${rp(t.po)} — DP bebas saat checkout</small>`:''}</div>
+  <button class="btn gold" id="cartCheckout" ${nSel?'':'disabled'}>Checkout (${nSel})</button>
+ </div>`:'<p class="muted">Keranjang masih kosong.</p><a class="btn" href="#koleksi" data-close-drawer-link>Lihat Koleksi</a>'}`);
+ document.querySelectorAll('[data-select]').forEach(c=>c.onchange=()=>{const it=cart.find(i=>i.product_id==c.dataset.select);if(it)it.selected=c.checked;saveCart();showCart()});
+ const sa=$('#selectAll');if(sa)sa.onchange=()=>{cart.forEach(i=>i.selected=sa.checked);saveCart();showCart()};
+ const co=$('#cartCheckout');if(co)co.onclick=()=>{closeDrawer();location.hash='#checkout'};
+}
+function addressText(a){return [a.detail,a.village,a.district,a.city,a.province,a.postal_code].filter(Boolean).join(', ')}
+function addressFormHTML(prefix,a={}){
+ const regionField=(name,label,required)=>`<label>${label}${required?' *':''}
+  <select class="field" name="${prefix}_${name}" data-region="${name}" ${required?'required':''} disabled>
+   <option value="">${name==='province'?'Memuat provinsi…':'Pilih '+(name==='city'?'provinsi':name==='district'?'kabupaten/kota':'kecamatan')+' dulu'}</option></select>
+  <input class="field hidden" name="${prefix}_${name}_manual" placeholder="Isi ${label.toLowerCase()} manual" value=""></label>`;
+ return `<div class="two">
+  <label>Label Alamat<select class="field" name="${prefix}_label">${['Rumah','Kantor','Lainnya'].map(x=>`<option ${a.label===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label>Nama Penerima *<input class="field" name="${prefix}_recipient_name" required autocomplete="name" value="${esc(a.recipient_name||user?.name||'')}"></label></div>
+ <div class="two">
+  <label>Nomor HP / WhatsApp *<input class="field" name="${prefix}_phone" required inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" value="${esc(a.phone||user?.phone||'')}"></label>
+  ${regionField('province','Provinsi',true)}</div>
+ <div class="two">
+  ${regionField('city','Kabupaten / Kota',true)}
+  ${regionField('district','Kecamatan',true)}</div>
+ <div class="two">
+  ${regionField('village','Kelurahan / Desa',false)}
+  <label>Kode Pos<input class="field" name="${prefix}_postal_code" inputmode="numeric" maxlength="5" placeholder="5 angka" value="${esc(a.postal_code||'')}"></label></div>
+ <p class="muted region-note" data-region-note>Pilih provinsi, lalu kabupaten/kota, kecamatan, dan kelurahan/desa secara berurutan.</p>
+ <label>Alamat Lengkap (jalan, nomor rumah, RT/RW) *<textarea class="field" name="${prefix}_detail" required rows="3" placeholder="Mis. Jl. Raya Pandai Sikek No. 12, RT 02/RW 03">${esc(a.detail||'')}</textarea></label>
+ <label>Patokan (opsional)<input class="field" name="${prefix}_note" placeholder="Mis. dekat masjid / rumah pagar hitam" value="${esc(a.note||'')}"></label>`;
+}
+const normRegionJS=v=>String(v||'').toLowerCase().replace(/^kab\.\s+/,'kabupaten ').replace(/^kec\.\s+/,'kecamatan ').replace(/^kel\.\s+/,'kelurahan ').replace(/[^a-z0-9]+/g,' ').trim();
+const stripRegionPrefixJS=v=>normRegionJS(v).replace(/^(kabupaten|kota|kecamatan|kelurahan|desa)\s+/,'');
+const regionNameMatch=(rows,name)=>{const exact=rows.find(x=>normRegionJS(x.name)===normRegionJS(name));
+ if(exact)return exact.name;
+ const loose=rows.filter(x=>stripRegionPrefixJS(x.name)===stripRegionPrefixJS(name));
+ return loose.length===1?loose[0].name:''};
+function readAddressForm(form,prefix){
+ const g=n=>{const manual=form.querySelector(`[name=${prefix}_${n}_manual]`);
+  if(manual&&!manual.classList.contains('hidden'))return manual.value.trim();
+  return form.querySelector(`[name=${prefix}_${n}]`)?.value.trim()||''};
+ return{label:g('label'),recipient_name:g('recipient_name'),phone:g('phone'),province:g('province'),city:g('city'),district:g('district'),village:g('village'),postal_code:g('postal_code'),detail:g('detail'),note:g('note')};
+}
+// Pilihan wilayah bertingkat: Provinsi -> Kab/Kota -> Kecamatan -> Kelurahan/Desa.
+// Mengganti pilihan di atas mengosongkan pilihan di bawahnya. Bila data wilayah
+// tidak terjangkau, kolom berubah jadi isian manual agar checkout tetap jalan.
+async function wireAddressForm(root,prefix,initial={},onProvinceChange){
+ const sel=n=>root.querySelector(`[name=${prefix}_${n}]`);
+ const man=n=>root.querySelector(`[name=${prefix}_${n}_manual]`);
+ const note=root.querySelector('[data-region-note]');
+ const levels=['province','city','district','village'];
+ const labels={province:'provinsi',city:'kabupaten/kota',district:'kecamatan',village:'kelurahan/desa'};
+ const data={province:[],city:[],district:[],village:[]};
+ const setManual=(level,on)=>{
+  const sEl=sel(level),mEl=man(level);if(!sEl||!mEl)return;
+  sEl.classList.toggle('hidden',on);sEl.disabled=on;sEl.required=!on&&level!=='village';
+  mEl.classList.toggle('hidden',!on);mEl.required=on&&level!=='village';
+  if(on&&!mEl.value&&initial[level])mEl.value=initial[level];
+ };
+ const fill=(level,rows,selectedName)=>{
+  data[level]=rows;const sEl=sel(level);if(!sEl)return;
+  sEl.innerHTML=`<option value="">Pilih ${labels[level]}</option>`+rows.map(r=>
+   `<option value="${esc(r.name)}" data-id="${esc(r.id)}" data-postal="${esc(r.postal_code||'')}" ${r.name===regionNameMatch(rows,selectedName)?'selected':''}>${esc(r.name)}</option>`).join('');
+  sEl.disabled=false;setManual(level,false);
+ };
+ const clearBelow=level=>{
+  levels.slice(levels.indexOf(level)+1).forEach(l=>{
+   const sEl=sel(l);if(sEl){sEl.innerHTML=`<option value="">Pilih ${labels[levels[levels.indexOf(l)-1]]} dulu</option>`;sEl.value='';sEl.disabled=true}
+   const mEl=man(l);if(mEl)mEl.value='';
+   data[l]=[];});
+ };
+ const selectedId=level=>sel(level)?.selectedOptions?.[0]?.dataset?.id||'';
+ const loadLevel=async(level,parentId,selectedName)=>{
+  const kind={province:'provinces',city:'regencies',district:'districts',village:'villages'}[level];
+  const sEl=sel(level);if(sEl){sEl.disabled=true;sEl.innerHTML='<option value="">Memuat…</option>'}
+  try{
+   const d=await api('/api/regions/'+kind+(parentId?'?parent_id='+encodeURIComponent(parentId):''));
+   fill(level,d.regions||[],selectedName);
+   if(note)note.textContent='Pilih provinsi, lalu kabupaten/kota, kecamatan, dan kelurahan/desa secara berurutan.';
+   return true;
+  }catch{
+   setManual(level,true);
+   levels.slice(levels.indexOf(level)+1).forEach(l=>setManual(l,true));
+   if(note)note.textContent='Data wilayah sedang tidak terjangkau. Silakan isi provinsi, kabupaten/kota, kecamatan, dan kelurahan/desa secara manual — pastikan kombinasinya benar.';
+   return false;
+  }
+ };
+ const cascade=async(level,selectedName)=>{
+  clearBelow(level);
+  const next=levels[levels.indexOf(level)+1];if(!next)return;
+  const pid=selectedId(level);
+  if(!pid){const sEl=sel(next);if(sEl)sEl.disabled=true;return}
+  const ok=await loadLevel(next,pid,selectedName);
+  if(ok&&sel(next).value)await cascade(next,initial[levels[levels.indexOf(next)+1]]||'');
+ };
+ levels.forEach(level=>{
+  const sEl=sel(level);if(!sEl)return;
+  sEl.onchange=async()=>{
+   if(level==='province'&&onProvinceChange)onProvinceChange(sEl.value);
+   if(level==='village'){
+    const postal=sEl.selectedOptions?.[0]?.dataset?.postal;
+    const pc=root.querySelector(`[name=${prefix}_postal_code]`);
+    if(postal&&pc&&!pc.value)pc.value=postal;
+    return;
+   }
+   await cascade(level,'');
+  };
+ });
+ const ok=await loadLevel('province','',initial.province||'');
+ if(ok&&sel('province').value){
+  if(onProvinceChange)onProvinceChange(sel('province').value);
+  await cascade('province',initial.city||'');
+ }
+ return{refreshProvince:()=>sel('province')?.value||man('province')?.value||''};
+}
+
+async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect','#checkout');renderHome();openLoginDrawer();toast('Masuk atau daftar untuk melanjutkan checkout — keranjang Anda tetap tersimpan');return}
+ if(user.role==='admin'){app.innerHTML='<section class="page"><h1>Khusus customer</h1><p class="muted">Akun admin digunakan untuk mengelola toko.</p></section>';return}
+ const lines=selectedLines(),t=linesTotals(lines);
+ if(!lines.length){app.innerHTML='<section class="page"><h1>Belum ada produk dipilih</h1><p class="muted">Pilih produk di keranjang untuk checkout.</p><button class="btn" id="openCartBtn">Buka Keranjang</button></section>';$('#openCartBtn').onclick=showCart;return}
+ let addresses=[];try{addresses=(await api('/api/addresses')).addresses}catch{}
+ const state={addressId:(addresses.find(a=>a.is_main)||addresses[0])?.id||null,newAddress:!addresses.length,editingId:null,shippingId:null,options:[],voucherCode:'',discount:0};
+ const est=t.po?new Date(Date.now()+t.maxDays*864e5):null,settle=est?new Date(est.getTime()+settings.settlement_grace_days*864e5):null;
+ app.innerHTML=`<section class="page checkout-page">
+ <span class="eyebrow">Checkout</span><h1>Checkout</h1>
+ <div class="checkout-steps"><span class="on">1 Keranjang</span><span class="on">2 Alamat &amp; Pengiriman</span><span>3 Pembayaran</span><span>4 Selesai</span></div>
+ <form id="checkoutForm" class="checkout-blocks">
+  <div class="co-block">
+   <div class="co-head"><h2>Alamat Pengiriman</h2><button type="button" class="text-link" id="toggleNewAddr">+ Tambah Alamat Baru</button></div>
+   <p class="muted" id="addrHint"></p>
+   <div id="addrList"></div>
+   <div id="newAddrWrap"></div>
+  </div>
+  <div class="co-block">
+   <div class="co-head"><h2>Produk Pesanan</h2><span class="muted">MERI SONGKET</span></div>
+   ${lines.map(({product:p,qty})=>`<div class="co-item"><img src="${esc(p.image)}" alt="">
+    <div><b>${esc(p.name)}</b><br><small class="muted">${p.type==='ready'?'Ready · siap kirim':'Pre-Order · estimasi ditenun '+p.po_days+' hari'} · ${(p.weight_grams||500)} gram</small></div>
+    <div class="co-item-price">${rp(p.flash?p.flash.flash_price:p.price)} × ${qty}<br><b>${rp(lineTotal(p,qty))}</b></div></div>`).join('')}
+   <label class="co-note">Pesan untuk penjual
+    <input class="field" name="note" placeholder="Mis. warna benang, ukuran, permintaan khusus"></label>
+   <label class="co-note">Catatan hadiah / personalisasi (opsional)
+    <input class="field" name="gift_note" placeholder="Kartu ucapan atau permintaan khusus" value="${esc(sessionStorage.getItem('meri_gift_note')||'')}"></label>
+  </div>
+  <div class="co-block">
+   <div class="co-head"><h2>Opsi Pengiriman</h2><span class="muted" id="shipWeight">Total berat ${(t.weight/1000).toFixed(1).replace('.',',')} kg</span></div>
+   ${t.po?'<div class="alert" style="margin-bottom:14px">Produk Pre-Order dikirim setelah selesai ditenun dan lunas. Estimasi tiba di bawah sudah menggabungkan estimasi penenunan + pengiriman. Ongkir dibayar di awal bersama pembayaran pertama.</div>':''}
+   <div id="shipOptions"><p class="muted">Memuat pilihan ekspedisi…</p></div>
+  </div>
+  ${t.po?`<div class="co-block"><div class="co-head"><h2>DP Pre-Order</h2></div>
+   <p class="muted">Total Pre-Order <b>${rp(t.po)}</b>. DP bebas Anda tentukan, sisanya dilunasi paling lambat <b>${fmtDay(settle)}</b> (${countdown(settle)}). Estimasi selesai ditenun: <b>${fmtDay(est)}</b>.</p>
+   <label>Nominal DP (Rp) *<input class="field" name="dp_amount" id="dpInput" type="number" min="1" max="${t.po}" required placeholder="Contoh: ${Math.round(t.po*.3).toLocaleString('id-ID')}"></label>
+   <div style="display:flex;gap:9px;margin-top:10px"><button type="button" class="btn outline small" data-dp="30">30%</button><button type="button" class="btn outline small" data-dp="50">50%</button><button type="button" class="btn outline small" data-dp="100">Bayar penuh</button></div>
+  </div>`:''}
+  <div class="co-block">
+   <div class="co-head"><h2>Voucher</h2></div>
+   <div class="voucher-row"><input class="field" id="voucherInput" placeholder="Masukkan kode voucher (bila ada)">
+   <button type="button" class="btn outline" id="voucherApply">Pakai</button></div>
+   <p class="muted" id="voucherMsg"></p>
+  </div>
+  <div class="co-block">
+   <div class="co-head"><h2>Metode Pembayaran</h2></div>
+   <label class="addr-card"><input type="radio" checked disabled>
+    <span><b>QRIS Terpusat Meri Songket</b><br><span class="muted">Setelah pesanan dibuat, scan QRIS toko dan unggah bukti transfer. Admin akan memverifikasi pembayaran Anda.</span></span></label>
+   ${settings.qris_image?'':'<div class="alert danger" style="margin-top:12px">QRIS toko belum diunggah admin. Pesanan tetap dapat dibuat, pembayaran menunggu QRIS tersedia.</div>'}
+  </div>
+  <div class="co-block">
+   <div class="co-head"><h2>Rincian Pembayaran</h2></div>
+   <div class="summary" id="checkoutSummary"></div>
+   <p class="muted">Pembayaran awal wajib dilakukan dalam ${settings.initial_payment_hours} jam. Ongkir dibayar di awal.</p>
+  </div>
+  <div class="checkout-sticky">
+   <div><small class="muted">Total Pembayaran Sekarang</small><div class="cart-total" id="stickyTotal">-</div>
+   <small class="muted" id="stickyNote"></small></div>
+   <button class="btn gold" id="placeOrderBtn">Buat Pesanan</button>
+  </div>
+ </form></section>`;
+ const currentProvince=()=>{
+  if(state.newAddress){const f=$('#checkoutForm');
+   const manual=f.querySelector('[name=addr_province_manual]');
+   if(manual&&!manual.classList.contains('hidden'))return manual.value.trim();
+   return f.querySelector('[name=addr_province]')?.value||''}
+  return addresses.find(a=>a.id===state.addressId)?.province||''};
+ const shipCost=()=>{const o=state.options.find(x=>x.id===state.shippingId);return o&&o.available?o.cost:0};
+ const updateSummary=()=>{
+  const dp=t.po?Math.min(t.po,Math.max(0,Number($('#dpInput')?.value||0))):0;
+  const ship=shipCost(),discount=Math.min(state.discount,t.ready+dp+ship);
+  const grand=t.total+ship-discount,dueNow=t.ready+dp+ship-discount,remaining=t.po-dp;
+  $('#checkoutSummary').innerHTML=`
+   <div class="row"><span>Subtotal Produk (${lines.reduce((a,i)=>a+i.qty,0)} produk)</span><b>${rp(t.total)}</b></div>
+   ${t.ready?`<div class="row"><span>· Produk Ready (dibayar penuh)</span><span>${rp(t.ready)}</span></div>`:''}
+   ${t.po?`<div class="row"><span>· Produk Pre-Order</span><span>${rp(t.po)}</span></div>
+   <div class="row"><span>· DP PO yang Anda bayar</span><span>${rp(dp)}</span></div>`:''}
+   <div class="row"><span>Ongkos Kirim</span><b>${ship===0?'GRATIS':rp(ship)}</b></div>
+   ${discount?`<div class="row"><span>Diskon Voucher ${esc(state.voucherCode)}</span><b>−${rp(discount)}</b></div>`:''}
+   <div class="row total"><span>Total Keseluruhan</span><span>${rp(grand)}</span></div>
+   <div class="row total"><span>Dibayar Sekarang</span><span>${rp(dueNow)}</span></div>
+   ${remaining>0?`<div class="row"><span>Sisa Pelunasan PO (batas ${fmtDay(settle)})</span><b>${rp(remaining)}</b></div>`:''}`;
+  $('#stickyTotal').textContent=rp(dueNow);
+  $('#stickyNote').textContent=remaining>0?'Sisa pelunasan '+rp(remaining):'Lunas dalam sekali bayar';
+ };
+ const loadShipping=async()=>{
+  const prov=currentProvince();
+  const box=$('#shipOptions');
+  if(!prov){box.innerHTML='<p class="muted">Pilih provinsi pada alamat untuk melihat pilihan ekspedisi dan ongkir.</p>';state.options=[];state.shippingId=null;updateSummary();return}
+  try{
+   const d=await api('/api/shipping/quote?province='+encodeURIComponent(prov)+'&weight_grams='+t.weight+'&po_days='+t.maxDays);
+   state.options=d.options;
+   const avail=d.options.filter(o=>o.available);
+   if(!avail.some(o=>o.id===state.shippingId)){
+    const reg=avail.find(o=>o.tier==='reguler')||avail.find(o=>o.tier!=='pickup')||avail[0];
+    state.shippingId=reg?reg.id:null;}
+   box.innerHTML=d.options.map(o=>`<label class="ship-option ${o.available?'':'disabled'}">
+    <input type="radio" name="shipPick" value="${o.id}" ${state.shippingId===o.id?'checked':''} ${o.available?'':'disabled'}>
+    <span class="ship-main"><b>${esc(o.courier)} — ${esc(o.service_name)}</b><br>
+    <small class="muted">${o.available?('Estimasi tiba '+fmtDay(o.estimate_from)+' – '+fmtDay(o.estimate_to)):'Tidak tersedia untuk alamat tujuan'}</small></span>
+    <b>${o.available?(o.cost===0?'GRATIS':rp(o.cost)):'-'}</b></label>`).join('')
+    +'<p class="muted">Ongkir dihitung dari total berat dibulatkan ke kg × tarif zona tujuan. Tarif adalah estimasi awal toko.</p>';
+   box.querySelectorAll('[name=shipPick]').forEach(r=>r.onchange=()=>{state.shippingId=Number(r.value);state.discount=0;state.voucherCode='';$('#voucherMsg').textContent='';updateSummary()});
+  }catch(x){box.innerHTML='<p class="muted">'+esc(x.message)+'</p>'}
+  updateSummary();
+ };
+ const drawAddresses=()=>{
+  $('#addrHint').textContent=addresses.length
+   ?'Alamat utama Anda otomatis terpilih. Pilih alamat lain, ubah, atau tambah alamat baru bila perlu.'
+   :'Isi alamat pengiriman. Alamat ini tersimpan untuk pembelian berikutnya.';
+  $('#addrList').innerHTML=addresses.map(a=>`<div class="addr-card ${state.addressId===a.id&&!state.newAddress?'selected':''}">
+    <label class="addr-pick"><input type="radio" name="addrPick" value="${a.id}" ${state.addressId===a.id&&!state.newAddress?'checked':''}>
+    <span><b>${esc(a.label)} — ${esc(a.recipient_name)}</b> ${a.is_main?'<span class="badge-status ok">Utama</span>':''}<br>
+    ${esc(a.phone)}<br><span class="muted">${esc(addressText(a))}${a.note?' · Patokan: '+esc(a.note):''}</span></span></label>
+    <span class="addr-actions">
+     <button type="button" class="text-link" data-addr-edit="${a.id}">Ubah</button>
+     ${a.is_main?'':`<button type="button" class="text-link" data-addr-main="${a.id}">Jadikan Utama</button>`}
+     <button type="button" class="text-link danger-link" data-addr-del="${a.id}">Hapus</button>
+    </span></div>`).join('');
+  document.querySelectorAll('[name=addrPick]').forEach(r=>r.onchange=()=>{
+   state.addressId=Number(r.value);state.newAddress=false;state.editingId=null;
+   $('#newAddrWrap').innerHTML='';drawAddresses();loadShipping()});
+  document.querySelectorAll('[data-addr-edit]').forEach(b=>b.onclick=()=>{
+   const a=addresses.find(x=>x.id==b.dataset.addrEdit);if(a)openAddressEditor(a)});
+  document.querySelectorAll('[data-addr-main]').forEach(b=>b.onclick=async()=>{
+   const a=addresses.find(x=>x.id==b.dataset.addrMain);if(!a)return;
+   try{await api('/api/addresses/'+a.id,{method:'PUT',body:JSON.stringify({...a,is_main:1})});
+    addresses.forEach(x=>x.is_main=x.id===a.id?1:0);state.addressId=a.id;state.newAddress=false;state.editingId=null;
+    $('#newAddrWrap').innerHTML='';drawAddresses();loadShipping();toast('Alamat utama diperbarui')}
+   catch(x){toast(x.message)}});
+  document.querySelectorAll('[data-addr-del]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('Hapus alamat ini?'))return;
+   try{await api('/api/addresses/'+b.dataset.addrDel,{method:'DELETE'});
+    addresses=addresses.filter(x=>x.id!=b.dataset.addrDel);
+    if(state.addressId==b.dataset.addrDel)state.addressId=(addresses.find(a=>a.is_main)||addresses[0])?.id||null;
+    state.newAddress=!addresses.length;state.editingId=null;
+    drawAddresses();
+    if(state.newAddress)openAddressEditor(null);else{$('#newAddrWrap').innerHTML='';loadShipping()}
+    toast('Alamat dihapus')}
+   catch(x){toast(x.message)}});
+ };
+ const openAddressEditor=(addr)=>{
+  state.newAddress=true;state.editingId=addr?addr.id:null;
+  drawAddresses();
+  $('#newAddrWrap').innerHTML=`<div class="form addr-editor">
+   <h3>${addr?'Ubah Alamat':'Alamat Baru'}</h3>
+   ${addressFormHTML('addr',addr||{})}
+   <label class="check-row"><input type="checkbox" id="addrMainCheck" ${addr?.is_main||!addresses.length?'checked':''}> Jadikan alamat utama</label>
+   ${addr?'':'<label class="check-row"><input type="checkbox" id="saveAddr" checked> Simpan alamat ini untuk pembelian berikutnya</label>'}
+   <div class="admin-actions">
+    <button type="button" class="btn gold small" id="saveAddressBtn">${addr?'Simpan Perubahan':'Simpan Alamat'}</button>
+    ${addresses.length?'<button type="button" class="btn outline small" id="cancelAddressBtn">Batal</button>':''}
+   </div></div>`;
+  wireAddressForm($('#newAddrWrap'),'addr',addr||{},()=>loadShipping());
+  const cancel=$('#cancelAddressBtn');
+  if(cancel)cancel.onclick=()=>{state.newAddress=false;state.editingId=null;$('#newAddrWrap').innerHTML='';drawAddresses();loadShipping()};
+  $('#saveAddressBtn').onclick=async()=>{
+   const a=readAddressForm($('#checkoutForm'),'addr');
+   a.is_main=$('#addrMainCheck').checked?1:0;
+   try{
+    const d=state.editingId
+     ?await api('/api/addresses/'+state.editingId,{method:'PUT',body:JSON.stringify(a)})
+     :await api('/api/addresses',{method:'POST',body:JSON.stringify(a)});
+    const saved=d.address;
+    const idx=addresses.findIndex(x=>x.id===saved.id);
+    if(idx>=0)addresses[idx]=saved;else addresses.unshift(saved);
+    if(saved.is_main)addresses.forEach(x=>{if(x.id!==saved.id)x.is_main=0});
+    state.addressId=saved.id;state.newAddress=false;state.editingId=null;
+    $('#newAddrWrap').innerHTML='';drawAddresses();loadShipping();
+    toast('Alamat tersimpan dan terpilih untuk pesanan ini');
+   }catch(x){toast(x.message)}};
+  loadShipping();
+ };
+ $('#toggleNewAddr').onclick=()=>openAddressEditor(null);
+ drawAddresses();
+ if(state.newAddress)openAddressEditor(null);
+ if(t.po){$('#dpInput').addEventListener('input',updateSummary);
+  document.querySelectorAll('[data-dp]').forEach(b=>b.onclick=()=>{$('#dpInput').value=Math.round(t.po*Number(b.dataset.dp)/100);updateSummary()});}
+ $('#voucherApply').onclick=async()=>{
+  const code=$('#voucherInput').value.trim();
+  if(!code)return;
+  try{const d=await api('/api/vouchers/validate',{method:'POST',body:JSON.stringify({code,subtotal:t.total,shipping_cost:shipCost(),ready_total:t.ready,po_total:t.po})});
+   state.discount=d.discount;state.voucherCode=d.code;
+   $('#voucherMsg').textContent='Voucher '+d.code+' dipakai, diskon '+rp(d.discount)+'.';
+  }catch(x){state.discount=0;state.voucherCode='';$('#voucherMsg').textContent=x.message}
+  updateSummary()};
+ loadShipping();
+ $('#checkoutForm').onsubmit=async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.target);
+  const body={items:lines.map(i=>({product_id:i.product_id,qty:i.qty})),
+   dp_amount:t.po?Number(fd.get('dp_amount')||0):0,
+   shipping_service_id:state.shippingId,voucher_code:state.voucherCode,
+   note:String(fd.get('note')||'')};
+  const gift=String(fd.get('gift_note')||'').trim();
+  if(gift){body.note=(body.note+'\nCatatan hadiah/personalisasi: '+gift).trim();sessionStorage.removeItem('meri_gift_note')}
+  if(state.newAddress){
+   const a=readAddressForm(e.target,'addr');
+   a.is_main=$('#addrMainCheck')?.checked?1:0;
+   if(state.editingId){
+    try{const d=await api('/api/addresses/'+state.editingId,{method:'PUT',body:JSON.stringify(a)});
+     body.address_id=d.address.id}catch(x){toast(x.message);return}
+   }else{body.address=a;body.save_address=$('#saveAddr')?$('#saveAddr').checked:true}
+  }
+  else body.address_id=state.addressId;
+  const btn=$('#placeOrderBtn');btn.disabled=true;btn.textContent='Memproses…';
+  try{const d=await api('/api/orders',{method:'POST',body:JSON.stringify(body)});
+   const chosen=new Set(lines.map(i=>i.product_id));
+   cart=cart.filter(i=>!chosen.has(i.product_id));saveCart();
+   toast('Pesanan '+d.order.code+' dibuat, silakan bayar');
+   location.hash='#orders';setTimeout(()=>showOrder(d.order.id),350);
+  }catch(x){toast(x.message);btn.disabled=false;btn.textContent='Buat Pesanan'}};
+}
+
+function afterAuth(fallback){const r=sessionStorage.getItem('meri_redirect');sessionStorage.removeItem('meri_redirect');
+ if(user&&user.must_change_password){location.hash='#akun';route();toast('Demi keamanan, ganti password awal Anda sekarang');return}
+ location.hash=(user&&user.role==='admin')?'#admin':(r||fallback);route()}
+function openLoginDrawer(){
+ const w=$('#authWrap');if(!w)return;
+ w.classList.remove('hidden');
+ const err=$('#loginError');if(err)err.classList.add('hidden');
+ setTimeout(()=>{const i=w.querySelector('input[name=email]');if(i)i.focus()},80);
+}
+function closeLoginDrawer(){const w=$('#authWrap');if(w)w.classList.add('hidden')}
+function renderRegister(){
+ if(user){location.hash=user.role==='admin'?'#admin':'#akun';return}
+ closeLoginDrawer();
+ app.innerHTML=`<section class="register-page">
+ <div class="register-kicker">Meri Songket &nbsp;|&nbsp; Pembuatan Akun</div>
+ <h1>Buat Akun Anda | Meri Songket</h1>
+ <p class="reg-sub">Buat akun untuk pengalaman yang lebih personal: checkout lebih cepat, pesanan dan PO terpantau, wishlist tersimpan.</p>
+ <p class="reg-login">Sudah punya akun Meri? <button type="button" id="regLoginLink">Masuk di sini.</button></p>
+ <p class="register-required">Kolom wajib*</p>
+ <form id="registerForm">
+ <div class="register-grid">
+  <div class="register-col">
+   <label>Email*<input class="auth-field" name="email" type="email" autocomplete="email" required></label>
+   <label>Konfirmasi Email*<input class="auth-field" name="email_confirmation" type="email" autocomplete="email" required></label>
+   <label>Password*
+    <span class="password-wrap"><input class="auth-field" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <button type="button" class="eye-btn" data-eye aria-label="Lihat password">◉</button></span>
+    ${pwChecklistHTML()}</label>
+  </div>
+  <div class="register-col">
+   <label>Sapaan (opsional)
+    <select class="auth-field" name="title">
+     <option value="">Pilih sapaan Anda</option><option>Bapak</option><option>Ibu</option><option>Nona</option><option>Tuan</option>
+    </select></label>
+   <label>Nama Depan*<input class="auth-field" name="first_name" autocomplete="given-name" required></label>
+   <label>Nama Belakang*<input class="auth-field" name="last_name" autocomplete="family-name" required></label>
+   <label>Nomor Telepon
+    <span class="phone-row"><select class="auth-field" aria-label="Kode negara"><option>+62</option></select>
+    <input class="auth-field" name="phone" type="tel" autocomplete="tel" placeholder="81234567890"></span></label>
+   <label>Tanggal Lahir (opsional)<input class="auth-field" name="birth_date" type="date"></label>
+  </div>
+ </div>
+ <div class="register-foot">
+  <label class="subscribe-row"><input type="checkbox" name="subscribe_info" value="1">
+   <span>Saya ingin menerima info koleksi dan kabar atelier Meri Songket. Dengan membuat akun, saya menyetujui ketentuan layanan dan kebijakan privasi Meri Songket.</span></label>
+  <div class="register-submit">
+   <p class="auth-error hidden" id="registerError"></p>
+   <button class="auth-btn black" type="submit">Lanjutkan</button>
+   <p>Alamat pengiriman dapat dilengkapi di profil atau saat checkout.</p>
+  </div>
+ </div>
+ </form></section>`;
+ $('#regLoginLink').onclick=openLoginDrawer;
+ wireEyeButtons(app);
+ wirePasswordRules($('#registerForm'),'password','email');
+ $('#registerForm').onsubmit=async e=>{
+  e.preventDefault();
+  const body=Object.fromEntries(new FormData(e.target));
+  body.subscribe_info=e.target.querySelector('[name=subscribe_info]').checked;
+  const err=$('#registerError');
+  if(body.email.trim().toLowerCase()!==body.email_confirmation.trim().toLowerCase()){
+   err.textContent='Konfirmasi email tidak sama dengan email.';err.classList.remove('hidden');return}
+  try{
+   user=(await api('/api/auth/register',{method:'POST',body:JSON.stringify(body)})).user;
+   await loadBase();toast('Akun berhasil dibuat. Selamat datang, '+user.name);afterAuth('#koleksi');
+  }catch(x){err.textContent=x.message;err.classList.remove('hidden')}};
+}
+const PW_RULES=[
+ ['len','Minimal 8 karakter',v=>v.length>=8],
+ ['num','Minimal 1 angka',v=>/[0-9]/.test(v)],
+ ['upper','Minimal 1 huruf kapital',v=>/[A-Z]/.test(v)],
+ ['lower','Minimal 1 huruf kecil',v=>/[a-z]/.test(v)],
+ ['special','Minimal 1 karakter spesial',v=>/[^A-Za-z0-9]/.test(v)],
+ ['notemail','Tidak sama dengan email',(v,email)=>!!v&&v.toLowerCase()!==(email||'').toLowerCase()]
+];
+function pwChecklistHTML(){return '<ul class="pw-rules">'+PW_RULES.map(r=>`<li data-pw-rule="${r[0]}">${r[1]}</li>`).join('')+'</ul>'}
+function wirePasswordRules(form,pwName,emailName){
+ if(!form)return;
+ const pw=form.querySelector(`[name=${pwName}]`),em=emailName?form.querySelector(`[name=${emailName}]`):null;
+ if(!pw)return;
+ const update=()=>{const v=pw.value,email=em?em.value.trim():(user?user.email:'');
+  form.querySelectorAll('[data-pw-rule]').forEach(li=>{
+   const rule=PW_RULES.find(r=>r[0]===li.dataset.pwRule);
+   li.classList.toggle('ok',!!rule&&rule[2](v,email))})};
+ pw.addEventListener('input',update);if(em)em.addEventListener('input',update);update();
+}
+function wireEyeButtons(root){
+ (root||document).querySelectorAll('[data-eye]').forEach(b=>{
+  if(b.dataset.wired)return;b.dataset.wired='1';
+  b.onclick=()=>{const i=b.parentElement.querySelector('input');if(i)i.type=i.type==='password'?'text':'password'}});
+}
+function renderAccount(){if(!user){renderHome();openLoginDrawer();return}
+ app.innerHTML=`<section class="page"><span class="eyebrow">${user.role==='admin'?'Administrator':'Customer'}</span><h1>${esc(user.name)}</h1>
+ ${user.must_change_password?'<div class="alert danger" style="margin-bottom:22px"><b>Wajib ganti password.</b> Anda masih memakai password awal. Ganti password di formulir di bawah sebelum mengelola toko.</div>':''}
+ <div class="two">
+ <form class="panel form" id="profileForm"><h2>Profil & Alamat</h2><div class="two"><label>Sapaan<select class="field" name="title"><option value="">-</option>${['Bapak','Ibu','Nona','Tuan'].map(t=>`<option ${user.title===t?'selected':''}>${t}</option>`).join('')}</select></label>
+<label>Tanggal Lahir<input class="field" name="birth_date" type="date" value="${esc(user.birth_date||'')}"></label></div>
+<div class="two"><label>Nama Depan<input class="field" name="first_name" value="${esc(user.first_name||user.name.split(' ')[0]||'')}"></label>
+<label>Nama Belakang<input class="field" name="last_name" value="${esc(user.last_name||user.name.split(' ').slice(1).join(' '))}"></label></div>
+<input type="hidden" name="name" value="${esc(user.name)}"><label>Email<input class="field" value="${esc(user.email)}" disabled></label><label>WhatsApp<input class="field" name="phone" value="${esc(user.phone||'')}"></label><label>Alamat<textarea class="field" name="address" rows="4">${esc(user.address||'')}</textarea></label>
+<label style="display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0"><input type="checkbox" name="subscribe_info" ${user.subscribe_info?'checked':''}> Terima info koleksi Meri Songket</label>
+<button class="btn">Simpan Profil</button></form>
+ <div><form class="panel form" id="passForm"><h2>Ganti Password</h2><label>Password saat ini<input class="field" name="current_password" type="password" required></label><label>Password baru<input class="field" name="new_password" type="password" minlength="8" required>${pwChecklistHTML()}</label><button class="btn outline">Ganti Password</button></form>
+ <div class="panel"><h2>Akses Cepat</h2><p><a class="btn gold" href="${user.role==='admin'?'#admin':'#orders'}">${user.role==='admin'?'Dashboard Admin':'Pesanan Saya'}</a></p><button class="btn outline" id="logoutBtn">Keluar</button></div></div></div></section>`;
+ $('#profileForm').onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(e.target));b.subscribe_info=e.target.querySelector('[name=subscribe_info]').checked;b.name=((b.first_name||'')+' '+(b.last_name||'')).trim()||b.name;user=(await api('/api/me',{method:'PUT',body:JSON.stringify(b)})).user;toast('Profil disimpan');updateBadges()};
+ wirePasswordRules($('#passForm'),'new_password',null);
+ $('#passForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/api/me/change-password',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});if(d.user)user=d.user;toast('Password berhasil diganti');renderAccount()}catch(x){toast(x.message)}};
+ $('#logoutBtn').onclick=doLogout;
+ if(user.role!=='admin')renderAddressBook();
+}
+async function renderAddressBook(){
+ const host=document.createElement('section');host.className='page';host.style.paddingTop='0';
+ host.innerHTML='<div class="panel"><h2>Alamat Saya</h2><p class="muted">Alamat tersimpan otomatis terpilih saat checkout. Alamat utama dipakai lebih dulu.</p><div id="addrBookList">Memuat…</div>'
+  +'<div id="addrBookEditor"></div></div>';
+ app.appendChild(host);
+ let editingId=null;
+ const openEditor=(addr)=>{
+  editingId=addr?addr.id:null;
+  $('#addrBookEditor').innerHTML='<h3 style="margin-top:28px">'+(addr?'Ubah Alamat':'Tambah Alamat')+'</h3>'
+   +'<form class="form" id="addrBookForm">'+addressFormHTML('bk',addr||{})
+   +'<label class="check-row"><input type="checkbox" id="bkMain" '+(addr?.is_main?'checked':'')+'> Jadikan alamat utama</label>'
+   +'<div class="admin-actions"><button class="btn gold">'+(addr?'Simpan Perubahan':'Simpan Alamat')+'</button>'
+   +(addr?'<button type="button" class="btn outline" id="bkCancel">Batal</button>':'')+'</div></form>';
+  wireAddressForm($('#addrBookEditor'),'bk',addr||{});
+  const cancel=$('#bkCancel');if(cancel)cancel.onclick=()=>openEditor(null);
+  $('#addrBookForm').onsubmit=async e=>{e.preventDefault();
+   const a=readAddressForm(e.target,'bk');a.is_main=$('#bkMain').checked?1:0;
+   try{
+    if(editingId)await api('/api/addresses/'+editingId,{method:'PUT',body:JSON.stringify(a)});
+    else await api('/api/addresses',{method:'POST',body:JSON.stringify(a)});
+    toast('Alamat disimpan');openEditor(null);draw();
+   }catch(x){toast(x.message)}};
+ };
+ const draw=async()=>{
+  const d=await api('/api/addresses');
+  $('#addrBookList').innerHTML=d.addresses.length?d.addresses.map(a=>`<div class="addr-card" style="cursor:default">
+   <span><b>${esc(a.label)} — ${esc(a.recipient_name)}</b> ${a.is_main?'<span class="badge-status ok">Utama</span>':''}<br>${esc(a.phone)}<br><span class="muted">${esc(addressText(a))}${a.note?' · Patokan: '+esc(a.note):''}</span></span>
+   <span class="admin-actions">
+    <button class="btn outline small" data-addr-edit="${a.id}">Ubah</button>
+    ${a.is_main?'':`<button class="btn outline small" data-addr-main="${a.id}">Jadikan Utama</button>`}
+    <button class="btn danger small" data-addr-del="${a.id}">Hapus</button></span></div>`).join('')
+  :'<p class="muted">Belum ada alamat tersimpan.</p>';
+  document.querySelectorAll('[data-addr-edit]').forEach(b=>b.onclick=()=>{
+   const a=d.addresses.find(x=>x.id==b.dataset.addrEdit);if(a){openEditor(a);$('#addrBookEditor').scrollIntoView({behavior:'smooth'})}});
+  document.querySelectorAll('[data-addr-del]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('Hapus alamat ini?'))return;
+   await api('/api/addresses/'+b.dataset.addrDel,{method:'DELETE'});draw()});
+  document.querySelectorAll('[data-addr-main]').forEach(b=>b.onclick=async()=>{
+   const a=d.addresses.find(x=>x.id==b.dataset.addrMain);
+   await api('/api/addresses/'+a.id,{method:'PUT',body:JSON.stringify({...a,is_main:1})});draw()});
+ };
+ openEditor(null);
+ draw().catch(x=>{$('#addrBookList').textContent=x.message});
+}
+function pendingPayment(o){return (o.payments||[]).find(p=>p.status==='pending')||null}
+function displayStatusLabel(o){
+ const pending=pendingPayment(o);
+ if(o.status==='proof_uploaded'||(pending&&pending.kind==='initial'))return'Menunggu Verifikasi Pembayaran';
+ if(pending&&pending.kind==='settlement')return'Menunggu Verifikasi Pelunasan';
+ return statusLabel[o.status]||o.status;
+}
+function orderTab(o){
+ if(o.status==='cancelled')return'dibatalkan';
+ if(o.status==='completed')return'selesai';
+ if(o.status==='shipped')return'dikirim';
+ if(o.status==='proof_uploaded'||pendingPayment(o))return'menunggu-verifikasi';
+ if(o.status==='awaiting_payment')return'belum-bayar';
+ if(o.remaining>0&&['verified','processing','awaiting_settlement'].includes(o.status))return'menunggu-pelunasan';
+ return'dikemas';
+}
+const ORDER_TABS=[['semua','Semua'],['belum-bayar','Belum Bayar'],['menunggu-verifikasi','Menunggu Verifikasi'],['menunggu-pelunasan','Menunggu Pelunasan'],['dikemas','Dikemas/Ditenun'],['dikirim','Dikirim'],['selesai','Selesai'],['dibatalkan','Dibatalkan']];
+function estimateArrival(o){
+ const base=o.po_estimate_date?new Date(o.po_estimate_date).getTime():new Date(o.created_at).getTime();
+ const from=new Date(base+(o.shipping_eta_min||0)*864e5),to=new Date(base+(o.shipping_eta_max||0)*864e5);
+ return fmtDay(from)+' – '+fmtDay(to);
+}
+function orderCard(o){
+ const tab=orderTab(o);
+ return`<div class="panel order-card">
+ <div class="row-between"><div><span class="eyebrow">MERI SONGKET · ${esc(o.code)}</span>
+ <div class="muted" style="margin-top:6px">${fmtDate(o.created_at)}</div></div>
+ <span class="status ${['paid_in_full','completed'].includes(o.status)?'ok':o.status==='cancelled'?'bad':tab==='menunggu-verifikasi'?'wait':''}">${displayStatusLabel(o)}</span></div>
+ ${o.items.map(i=>`<div class="co-item"><img src="${esc(i.image||'/img/foto1.png')}" alt="">
+  <div><b>${esc(i.name)}</b><br><small class="muted">${i.type==='ready'?'Ready':'Pre-Order'} × ${i.qty}</small></div>
+  <div class="co-item-price">${rp(i.price*i.qty)}</div></div>`).join('')}
+ <div class="row-between" style="margin-top:12px"><span class="muted">${o.shipping_courier?esc(o.shipping_courier)+' '+esc(o.shipping_service||'')+' · estimasi tiba '+estimateArrival(o):'Estimasi tiba '+estimateArrival(o)}</span>
+ <span>Total Pesanan: <b class="order-grand">${rp(o.grand_total||o.total)}</b></span></div>
+ ${o.remaining>0?`<p>Sisa pelunasan <b>${rp(o.remaining)}</b>${o.settlement_deadline?' · batas '+fmtDay(o.settlement_deadline)+' ('+countdown(o.settlement_deadline)+')':''}</p>`:''}
+ ${o.status==='awaiting_payment'?`<p class="muted">Bayar <b>${rp(o.initial_due)}</b> sebelum ${fmtDate(o.initial_deadline)} (${countdown(o.initial_deadline)})</p>`:''}
+ ${tab==='menunggu-verifikasi'?`<p class="order-verify-note">Bukti ${pendingPayment(o)&&pendingPayment(o).kind==='settlement'?'pelunasan':'pembayaran'} sudah kami terima. Mohon tunggu admin memverifikasinya — Anda tidak perlu membayar lagi.</p>`:''}
+ <div class="admin-actions" style="margin-top:14px">
+  <button class="btn outline small" data-track="${o.id}">Lacak</button>
+  <button class="btn small" data-order="${o.id}">${o.status==='awaiting_payment'?'Bayar Sekarang':tab==='menunggu-pelunasan'?'Lunasi Sekarang':'Detail Pesanan'}</button>
+  ${o.status==='shipped'?`<button class="btn gold small" data-complete="${o.id}">Pesanan Selesai</button>`:''}
+ </div></div>`;
+}
+let orderTabState='semua';
+async function renderOrders(){if(user&&user.role==='admin'){adminTab='orders';location.hash='#admin-orders';return}
+ if(!user){sessionStorage.setItem('meri_redirect','#orders');renderHome();openLoginDrawer();return}
+ const d=await api('/api/orders');
+ const counts={semua:d.orders.length};ORDER_TABS.forEach(([k])=>counts[k]=d.orders.filter(o=>orderTab(o)===k).length);counts.semua=d.orders.length;
+ const list=orderTabState==='semua'?d.orders:d.orders.filter(o=>orderTab(o)===orderTabState);
+ app.innerHTML=`<section class="page"><span class="eyebrow">Akun Saya</span><h1>Pesanan Saya</h1>
+ <div class="order-tabs">${ORDER_TABS.map(([k,label])=>`<button class="order-tab ${orderTabState===k?'active':''}" data-order-tab="${k}">${label}${counts[k]?` (${counts[k]})`:''}</button>`).join('')}</div>
+ ${list.length?list.map(orderCard).join(''):'<div class="panel">Tidak ada pesanan pada status ini. <a href="#koleksi"><b>Lihat koleksi</b></a></div>'}</section>`;
+ document.querySelectorAll('[data-order-tab]').forEach(b=>b.onclick=()=>{orderTabState=b.dataset.orderTab;renderOrders()});
+ document.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>showOrder(b.dataset.track,true));
+ document.querySelectorAll('[data-complete]').forEach(b=>b.onclick=async()=>{
+  if(!confirm('Tandai pesanan sudah diterima dan selesai?'))return;
+  try{await api('/api/orders/'+b.dataset.complete+'/complete',{method:'POST',body:'{}'});toast('Pesanan selesai. Terima kasih!');renderOrders()}catch(x){toast(x.message)}});
+}
+function timelineSteps(o){
+ const steps=['Pesanan Dibuat','Pembayaran Terverifikasi','Ditenun/Dikemas','Dikirim','Selesai'];
+ let idx=0;
+ if(['verified','processing','awaiting_settlement','paid_in_full','packing','shipped','completed'].includes(o.status))idx=1;
+ if(['processing','awaiting_settlement','paid_in_full','packing','shipped','completed'].includes(o.status))idx=2;
+ if(['shipped','completed'].includes(o.status))idx=3;
+ if(o.status==='completed')idx=4;
+ if(o.status==='cancelled')return`<div class="alert danger">Pesanan ini dibatalkan.</div>`;
+ return`<div class="steps-timeline">${steps.map((x,i)=>`<div class="step-t ${i<=idx?'done':''}"><span class="step-dot">${i<idx?'✓':i+1}</span><small>${x}</small></div>`).join('')}</div>`;
+}
+function trackingTitle(o){
+ const pending=pendingPayment(o);
+ if(o.status==='cancelled')return'Pesanan Dibatalkan';
+ if(o.status==='completed')return'Pesanan Tiba';
+ if(o.status==='shipped')return'Sedang Dikirim';
+ if(o.status==='packing')return'Sedang Dikemas';
+ if(o.status==='proof_uploaded'||pending)return'Menunggu Verifikasi';
+ if(o.status==='awaiting_payment')return'Belum Bayar';
+ if(o.remaining>0&&['verified','processing','awaiting_settlement'].includes(o.status))return o.status==='processing'?'Sedang Ditenun':'Menunggu Pelunasan';
+ if(['processing','paid_in_full'].includes(o.status))return'Sedang Ditenun';
+ return displayStatusLabel(o);
+}
+function renderTracking(o){
+ const pending=pendingPayment(o),isAdmin=user&&user.role==='admin';
+ const history=[...(o.history||[])].reverse();
+ const courier=o.shipping_courier?esc(o.shipping_courier)+(o.shipping_service?' · '+esc(o.shipping_service):''):'Ekspedisi belum ditentukan';
+ openModal(`<div class="tracking-view">
+ <span class="eyebrow">Lacak Pesanan · ${esc(o.code)}</span>
+ <h2 class="tracking-title">${trackingTitle(o)}</h2>
+ <span class="status ${o.status==='completed'?'ok':o.status==='cancelled'?'bad':pending||o.status==='proof_uploaded'?'wait':''}">${displayStatusLabel(o)}</span>
+ ${o.status!=='cancelled'?`<div class="tracking-eta"><span>${o.status==='completed'?'Status akhir':'Estimasi tiba'}</span><b>${o.status==='completed'?'Pesanan selesai':estimateArrival(o)}</b></div>`:''}
+ <div class="tracking-steps">${timelineSteps(o)}</div>
+ ${pending||o.status==='proof_uploaded'?`<div class="alert tracking-alert"><b>Bukti ${pending&&pending.kind==='settlement'?'pelunasan':'pembayaran'} sudah diterima.</b> Admin sedang memverifikasinya, Anda tidak perlu membayar lagi.</div>`:''}
+ ${o.status==='awaiting_payment'&&!isAdmin?`<div class="alert tracking-alert"><b>Pesanan belum dibayar.</b> Bayar ${rp(o.initial_due)} sebelum ${fmtDate(o.initial_deadline)} (${countdown(o.initial_deadline)}).</div>`:''}
+ <div class="tracking-courier">
+  <div class="tracking-courier-main"><span class="tracking-label">Ekspedisi</span><b>${courier}</b>
+  ${o.tracking_number?`<div class="tracking-resi"><span>${esc(o.tracking_number)}</span><button type="button" class="btn outline small" id="copyResiBtn">Salin Resi</button></div>`:'<small class="muted">Nomor resi muncul setelah admin mengirim pesanan.</small>'}</div>
+  <button type="button" class="btn outline small" id="trackDetailBtn">Rincian Pesanan</button>
+ </div>
+ ${o.shipment_proof_path?`<div class="tracking-proof"><b>Bukti paket diterima ekspedisi</b><a href="${esc(o.shipment_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.shipment_proof_path)}" alt="Screenshot bukti paket diterima ekspedisi"></a></div>`:''}
+ ${o.delivery_proof_path?`<div class="tracking-proof"><b>Bukti paket sudah diterima</b><a href="${esc(o.delivery_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.delivery_proof_path)}" alt="Screenshot bukti paket sudah diterima"></a></div>`:''}
+ <h3 class="tracking-history-title">Riwayat Pesanan</h3>
+ <div class="tracking-history">${history.length?history.map((h,i)=>`<div class="tracking-event ${i===0?'latest':''}"><time>${fmtDate(h.at)}</time><span class="tracking-dot"></span><p>${esc(h.event)}</p></div>`).join(''):'<p class="muted">Belum ada riwayat status.</p>'}</div>
+ <div class="admin-actions tracking-actions">
+  ${o.status==='awaiting_payment'&&!isAdmin?'<button class="btn gold" id="trackPayBtn">Bayar Sekarang</button>':''}
+  ${o.status==='shipped'&&!isAdmin?'<button class="btn gold" id="trackCompleteBtn">Pesanan Selesai — Sudah Diterima</button>':''}
+ </div></div>`);
+ $('#trackDetailBtn').onclick=()=>showOrder(o.id,false);
+ const pay=$('#trackPayBtn');if(pay)pay.onclick=()=>showOrder(o.id,false);
+ const copy=$('#copyResiBtn');if(copy)copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(o.tracking_number);toast('Nomor resi tersalin')}
+  catch{const ta=document.createElement('textarea');ta.value=o.tracking_number;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('Nomor resi tersalin')}};
+ const complete=$('#trackCompleteBtn');if(complete)complete.onclick=async()=>{
+  if(!confirm('Tandai pesanan sudah diterima dan selesai?'))return;
+  try{await api('/api/orders/'+o.id+'/complete',{method:'POST',body:'{}'});toast('Pesanan selesai. Terima kasih!');closeModal();route()}catch(x){toast(x.message)}};
+}
+async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+id);
+ if(trackOnly){renderTracking(o);return}
+ const pending=pendingPayment(o);
+ const canInitial=o.status==='awaiting_payment',canSettle=o.remaining>0&&!pending&&['processing','awaiting_settlement','verified','packing'].includes(o.status);
+ const isAdmin=user&&user.role==='admin';
+ const reviewed=new Set((o.reviews||[]).map(r=>r.product_id));
+ openModal(`<span class="eyebrow">${esc(o.code)}</span><h2 style="font-size:42px;font-weight:300">Detail Pesanan</h2>
+ <span class="status ${pending||o.status==='proof_uploaded'?'wait':''}">${displayStatusLabel(o)}</span>
+ <div style="margin:26px 0">${timelineSteps(o)}</div>
+ <div class="two">
+ <div>
+  <h3>Alamat Pengiriman</h3>
+  <p><b>${esc(o.customer_name||'')}</b> · ${esc(o.customer_phone||'')}<br>${esc(o.customer_address||'-')}${o.ship_note?'<br><span class="muted">Patokan: '+esc(o.ship_note)+'</span>':''}</p>
+  <h3>Pengiriman</h3>
+  <p>${o.shipping_courier?esc(o.shipping_courier)+' — '+esc(o.shipping_service||''):'Belum dipilih'}<br>
+  <span class="muted">Estimasi tiba: ${estimateArrival(o)}</span><br>
+  ${o.tracking_number?('Nomor Resi: <b class="resi">'+esc(o.tracking_number)+'</b>'):'<span class="muted">Nomor resi akan muncul setelah admin mengirim pesanan.</span>'}</p>
+  ${o.shipment_proof_path?`<p><b>Bukti paket diterima ekspedisi</b><br><a href="${esc(o.shipment_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.shipment_proof_path)}" alt="Screenshot bukti paket diterima ekspedisi"></a></p>`:''}
+  ${o.delivery_proof_path?`<p><b>Bukti paket sudah diterima</b><br><a href="${esc(o.delivery_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.delivery_proof_path)}" alt="Screenshot bukti paket sudah diterima"></a></p>`:''}
+  <h3>Produk</h3>
+  ${o.items.map(i=>`<div class="co-item"><img src="${esc(i.image||'/img/foto1.png')}" alt="">
+   <div><b>${esc(i.name)}</b><br><small class="muted">${i.type==='ready'?'Ready':'Pre-Order estimasi '+i.po_days+' hari'} × ${i.qty}</small></div>
+   <div class="co-item-price">${rp(i.price*i.qty)}</div></div>`).join('')}
+  ${o.note?`<p class="muted">Pesan untuk penjual: ${esc(o.note)}</p>`:''}
+  ${o.status==='shipped'&&!isAdmin?'<button class="btn gold" id="completeOrderBtn" style="margin-top:14px">Pesanan Selesai — Sudah Diterima</button>':''}
+  ${o.status==='completed'&&!isAdmin?`<h3 style="margin-top:26px">Beri Penilaian</h3>
+   ${o.items.filter(i=>i.product_id&&!reviewed.has(i.product_id)).map(i=>`<form class="form review-form" data-review-product="${i.product_id}">
+    <b>${esc(i.name)}</b>
+    <div class="stars">${[5,4,3,2,1].map(n=>`<label><input type="radio" name="rating" value="${n}" ${n===5?'checked':''}> ${'★'.repeat(n)}</label>`).join('')}</div>
+    <textarea class="field" name="comment" rows="2" placeholder="Ceritakan pengalaman Anda (opsional)"></textarea>
+    <label>Foto produk diterima (opsional)<input class="field" type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>
+    <button class="btn small">Kirim Penilaian</button></form>`).join('')||'<p class="muted">Semua produk sudah dinilai. Terima kasih!</p>'}`:''}
+ </div>
+ <div>
+  <h3>Rincian Pembayaran</h3>
+  <div class="summary">
+   <div class="row"><span>Subtotal Produk</span><b>${rp(o.total)}</b></div>
+   ${o.ready_total?`<div class="row"><span>· Ready dibayar penuh</span><span>${rp(o.ready_total)}</span></div>`:''}
+   ${o.po_total?`<div class="row"><span>· Pre-Order</span><span>${rp(o.po_total)}</span></div>
+   <div class="row"><span>· DP PO</span><span>${rp(o.dp_amount)}</span></div>`:''}
+   <div class="row"><span>Ongkos Kirim</span><b>${o.shipping_cost?rp(o.shipping_cost):'GRATIS'}</b></div>
+   ${o.discount_amount?`<div class="row"><span>Diskon Voucher ${esc(o.voucher_code||'')}</span><b>−${rp(o.discount_amount)}</b></div>`:''}
+   <div class="row total"><span>Total Keseluruhan</span><span>${rp(o.grand_total||o.total)}</span></div>
+   <div class="row"><span>Dibayar Sekarang (awal)</span><b>${rp(o.initial_due)}</b></div>
+   <div class="row total"><span>Sisa Pelunasan</span><span>${rp(o.remaining)}</span></div>
+  </div>
+  <p class="muted">Batas pembayaran: ${fmtDate(o.initial_deadline)} (${countdown(o.initial_deadline)})<br>
+  ${o.po_estimate_date?'Estimasi PO selesai: '+fmtDay(o.po_estimate_date)+'<br>':''}
+  ${o.settlement_deadline?'Batas pelunasan: '+fmtDay(o.settlement_deadline)+' ('+countdown(o.settlement_deadline)+')':''}</p>
+  <button class="btn outline small" id="invoiceBtn">Cetak Invoice</button>
+  ${canInitial&&!isAdmin?'<button class="btn outline small" id="cancelOrder">Batalkan Pesanan</button>':''}
+  ${!isAdmin&&(canInitial||canSettle)?`<h3 style="margin-top:26px">Pembayaran QRIS Terpusat</h3>
+  ${settings.qris_image?`<img class="qris" src="${esc(settings.qris_image)}" alt="QRIS Meri Songket">`:'<div class="alert danger">QRIS belum diunggah admin. Hubungi admin sebelum membayar.</div>'}`:''}
+  ${!isAdmin&&pending?`<h3 style="margin-top:26px">Pembayaran</h3><div class="alert"><b>Bukti ${pending.kind==='settlement'?'pelunasan':'pembayaran'} sudah diterima</b> dan sedang menunggu verifikasi admin. Anda tidak perlu membayar atau mengunggah ulang. Bila bukti ditolak, Anda dapat mengunggah bukti baru dari halaman ini.</div>`:''}
+  ${!isAdmin&&(canInitial||canSettle)?`
+  ${canInitial?`<form class="form" id="payInitial"><p>Nominal yang dibayar: <b>${rp(o.initial_due)}</b></p><label>Bukti Transfer<input class="field" type="file" name="proof" accept="image/png,image/jpeg,image/webp" required></label><button class="btn gold">Unggah Bukti Pembayaran</button></form>`:''}
+  ${canSettle?`<form class="form" id="paySettle"><p>Nominal pelunasan: <b>${rp(o.remaining)}</b></p><label>Bukti Pelunasan<input class="field" type="file" name="proof" accept="image/png,image/jpeg,image/webp" required></label><button class="btn gold">Unggah Bukti Pelunasan</button></form>`:''}`:''}
+  ${isAdmin?(()=>{const boleh=o.status==='shipped';const dis=boleh?'':' disabled';
+   const langkah={'awaiting_payment':'Pembayaran customer belum masuk. Tunggu bukti pembayaran, lalu verifikasi dulu.','proof_uploaded':'Pembayaran masih menunggu verifikasi. Verifikasi pembayaran dulu, lalu proses, kemas, dan kirim dengan resi.','verified':'DP sudah terverifikasi, tetapi pesanan belum lunas. Selesaikan pelunasan, lalu kemas dan kirim dengan resi.','processing':'Pesanan masih diproses/ditenun dan belum lunas. Selesaikan pelunasan, lalu kemas dan kirim dengan resi.','awaiting_settlement':'Pesanan menunggu pelunasan. Verifikasi pelunasan sampai lunas, lalu kemas dan kirim dengan resi.','paid_in_full':'Pesanan sudah lunas, tetapi belum dikirim. Kemas pesanan, lalu kirim dan isi nomor resi dulu.','packing':'Pesanan sedang dikemas, tetapi belum dikirim. Kirim paket dan isi nomor resi dulu.','completed':'Pesanan sudah selesai, bukti ekspedisi tidak perlu diunggah lagi.','cancelled':'Pesanan sudah dibatalkan.'}[o.status]||'Pesanan belum dikirim.';
+   return `<h3 style="margin-top:26px">Bukti dari Aplikasi Ekspedisi</h3>
+  <p class="muted">Unggah screenshot aplikasi ekspedisi untuk memastikan paket sudah diterima ekspedisi / sudah diterima customer. Gambar tampil di lacak pesanan customer.</p>
+  ${boleh?'':`<div class="alert" style="margin-bottom:14px"><b>Belum bisa diunggah.</b> ${langkah}</div>`}
+  <form class="form" id="proofExpedition"><label>Screenshot Paket Diterima Ekspedisi<input class="field" type="file" name="proof" accept="image/png,image/jpeg,image/webp" required${dis}></label>
+  <button class="btn outline small"${dis}>Unggah Bukti Diterima Ekspedisi</button></form>
+  <form class="form" id="proofReceived" style="margin-top:16px"><label>Screenshot Paket Sudah Diterima Customer<input class="field" type="file" name="proof" accept="image/png,image/jpeg,image/webp" required${dis}></label>
+  <button class="btn gold small"${dis}>Unggah &amp; Tandai Selesai</button></form>`})():''}
+  <h3 style="margin-top:26px">Riwayat Pembayaran</h3>
+  ${o.payments.length?o.payments.map(p=>`<p>${p.kind==='initial'?'Pembayaran awal':'Pelunasan'} · ${rp(p.amount)} · <span class="status ${p.status==='verified'?'ok':p.status==='rejected'?'bad':''}">${p.status==='pending'?'Menunggu verifikasi':p.status==='verified'?'Terverifikasi':'Ditolak'}</span><br><a href="${esc(p.proof_path)}" target="_blank" rel="noopener">Lihat bukti</a>${p.note?' · '+esc(p.note):''}</p>`).join(''):'<p class="muted">Belum ada bukti pembayaran.</p>'}
+ </div></div>
+ <h3>Riwayat Status</h3><div class="timeline">${o.history.map(h=>`<div><b>${esc(h.event)}</b><br><small>${fmtDate(h.at)}</small></div>`).join('')}</div>`);
+ const upload=async(form,kind)=>{const fd=new FormData(form);fd.append('kind',kind);await api('/api/orders/'+o.id+'/payments',{method:'POST',body:fd});toast('Bukti berhasil diunggah');closeModal();route();loadNotifBadge()};
+ if(canInitial&&!isAdmin)$('#payInitial').onsubmit=async e=>{e.preventDefault();try{await upload(e.target,'initial')}catch(x){toast(x.message)}};
+ if(canSettle&&!isAdmin)$('#paySettle').onsubmit=async e=>{e.preventDefault();try{await upload(e.target,'settlement')}catch(x){toast(x.message)}};
+ if(canInitial&&!isAdmin)$('#cancelOrder').onclick=async()=>{if(confirm('Batalkan pesanan ini?')){await api('/api/orders/'+o.id+'/cancel',{method:'POST',body:'{}'});closeModal();route()}};
+ const cb=$('#completeOrderBtn');if(cb)cb.onclick=async()=>{if(!confirm('Tandai pesanan sudah diterima dan selesai?'))return;
+  try{await api('/api/orders/'+o.id+'/complete',{method:'POST',body:'{}'});toast('Pesanan selesai. Terima kasih!');closeModal();route()}catch(x){toast(x.message)}};
+ document.querySelectorAll('.review-form').forEach(f=>f.onsubmit=async e=>{e.preventDefault();
+  const fd=new FormData(f);
+  fd.append('product_id',f.dataset.reviewProduct);
+  try{await api('/api/orders/'+o.id+'/reviews',{method:'POST',body:fd});
+   toast('Penilaian terkirim. Terima kasih!');showOrder(o.id)}catch(x){toast(x.message)}});
+ if(isAdmin){
+  const upProof=async(form,kind)=>{const fd=new FormData(form);fd.append('kind',kind);
+   await api('/api/admin/orders/'+o.id+'/shipment-proof',{method:'POST',body:fd});
+   toast('Screenshot bukti pengiriman tersimpan');showOrder(o.id);loadNotifBadge()};
+  $('#proofExpedition').onsubmit=async e=>{e.preventDefault();try{await upProof(e.target,'expedition')}catch(x){toast(x.message)}};
+  $('#proofReceived').onsubmit=async e=>{e.preventDefault();try{await upProof(e.target,'received')}catch(x){toast(x.message)}};
+ }
+ $('#invoiceBtn').onclick=()=>printInvoice(o);
+}
+
+function printInvoice(o){let el=$('#printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}
+ el.innerHTML=`<div class="invoice"><h1>MERI SONGKET</h1><h2>Invoice ${esc(o.code)}</h2><p>${esc(o.customer_name)} · ${esc(o.customer_phone)}<br>${esc(o.customer_address)}</p>
+ <table class="table"><tr><th>Produk</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)} (${i.type})</td><td>${i.qty}</td><td>${rp(i.price)}</td><td>${rp(i.price*i.qty)}</td></tr>`).join('')}</table>
+ <p>Subtotal: <b>${rp(o.total)}</b><br>Ongkos kirim (${esc(o.shipping_courier||'-')} ${esc(o.shipping_service||'')}): ${rp(o.shipping_cost||0)}<br>${o.discount_amount?'Diskon voucher '+esc(o.voucher_code||'')+': −'+rp(o.discount_amount)+'<br>':''}Total keseluruhan: <b>${rp(o.grand_total||o.total)}</b><br>DP PO: ${rp(o.dp_amount)}<br>Sisa pelunasan: ${rp(o.remaining)}<br>Status: ${statusLabel[o.status]}<br>${o.tracking_number?'Nomor resi: '+esc(o.tracking_number)+'<br>':''}Batas pelunasan: ${fmtDay(o.settlement_deadline)}</p></div>`;window.print()}
+async function renderWishlist(){if(user&&user.role==='admin'){location.hash='#admin';return}if(!user){sessionStorage.setItem('meri_redirect','#wishlist');renderHome();openLoginDrawer();return}const d=await api('/api/wishlist');app.innerHTML=`<section class="section"><span class="eyebrow">Wishlist</span><h2>Simpanan Anda</h2><div class="grid">${d.products.length?d.products.map(productCard).join(''):'<p class="muted">Wishlist kosong.</p>'}</div></section>`}
+
+let adminTab='stats';
+const adminTabs=[
+ ['stats','Ringkasan','Gambaran toko hari ini: omzet, pesanan, dan PO yang mendekati batas pelunasan.'],
+ ['orders','Pesanan','Semua pesanan customer. Buka detail atau majukan status pesanan dari sini.'],
+ ['verify','Verifikasi Pembayaran','Bukti transfer yang menunggu pemeriksaan. Setujui atau tolak dengan alasan.'],
+ ['products','Produk','Tambah, ubah, dan nonaktifkan produk Ready maupun Pre-Order.'],
+ ['users','Pengguna','Daftar customer yang terdaftar di marketplace.'],
+ ['shipping','Ekspedisi & Ongkir','Layanan ekspedisi dan tarif ongkir per kg per zona tujuan. Tarif awal adalah estimasi, sesuaikan dengan tarif sebenarnya.'],
+ ['vouchers','Kupon & Voucher','Kode kupon diskon dan gratis ongkir. Kupon bertanda CONTOH masih nonaktif sampai Anda mengaktifkannya.'],
+ ['promo','Promo & Flash Sale','Banner pengumuman promo dan sesi flash sale dengan harga coret, kuota, dan hitung mundur.'],
+ ['reviews','Ulasan Customer','Penilaian dari pesanan selesai. Balas ulasan, ubah atau hapus balasan, dan sembunyikan ulasan yang tidak pantas.'],
+ ['settings','Pengaturan QRIS & Batas Waktu','QRIS terpusat dan aturan batas pembayaran toko.'],
+ ['notifications','Notifikasi','Kabar terbaru untuk admin: pesanan dan bukti pembayaran masuk.']
+];
+function statusBadge(input){
+ const o=input&&typeof input==='object'?input:null,st=o?o.status:input;
+ const cls=['paid_in_full','completed','verified'].includes(st)?'ok'
+  :st==='cancelled'?'bad'
+  :['awaiting_payment','proof_uploaded','awaiting_settlement'].includes(st)||(o&&pendingPayment(o))?'wait'
+  :['processing','shipped'].includes(st)?'info':'neutral';
+ return `<span class="badge-status ${cls}">${o?displayStatusLabel(o):(statusLabel[st]||st)}</span>`;
+}
+function adminShell(content,pendingCount){
+ const cur=adminTabs.find(t=>t[0]===adminTab)||adminTabs[0];
+ return `<section class="admin-shell">
+ <aside class="admin-sidebar">
+  <div class="as-title">Panel Admin</div>
+  <div class="as-name">${esc(user.name)}<br><small class="muted">${esc(user.email)}</small></div>
+  <nav>${adminTabs.map(t=>`<a href="#${t[0]==='stats'?'admin':'admin-'+t[0]}" class="${adminTab===t[0]?'active':''}"><span>${t[1]}</span>${t[0]==='verify'&&pendingCount?`<span class="as-count">${pendingCount}</span>`:''}</a>`).join('')}</nav>
+  <div class="as-foot">
+   <a class="btn outline small" href="#akun">Akun &amp; Password</a>
+   <button class="btn danger small" id="adminLogout">Keluar</button>
+  </div>
+ </aside>
+ <div class="admin-main">
+  <div class="admin-crumb">Admin / ${cur[1]}</div>
+  <h1>${cur[1]}</h1>
+  <p class="admin-desc">${cur[2]}</p>
+  <div id="adminBody">${content}</div>
+ </div></section>`;
+}
+async function renderAdmin(){
+ if(!user){renderHome();openLoginDrawer();toast('Masuk sebagai admin untuk membuka panel admin');return}
+ if(user.role!=='admin'){app.innerHTML='<section class="page"><h1>Khusus Admin</h1><p class="muted">Akun customer tidak dapat membuka panel admin.</p><a class="btn" href="#home">Kembali ke Beranda</a></section>';return}
+ // pending verification count for sidebar badge
+ let pendingCount=0,ordersCache=null;
+ try{const d=await api('/api/orders');ordersCache=d.orders;
+  pendingCount=d.orders.reduce((a,o)=>a+o.payments.filter(p=>p.status==='pending').length,0)}catch{}
+ app.innerHTML=adminShell('Memuat...',pendingCount);
+ const lo=$('#adminLogout');if(lo)lo.onclick=doLogout;
+ const body=$('#adminBody');
+ const orderActions=o=>`
+  ${o.status==='verified'?`<button class="btn small" data-order-status="${o.id}|processing">Mulai Ditenun / Diproses</button>`:''}
+  ${o.status==='processing'&&o.remaining>0?`<button class="btn small" data-order-status="${o.id}|awaiting_settlement">Minta Pelunasan</button>`:''}
+  ${o.status==='processing'&&o.remaining<=0?`<button class="btn small" data-order-status="${o.id}|packing">Kemas Pesanan</button>`:''}
+  ${o.status==='paid_in_full'?`<button class="btn small" data-order-status="${o.id}|packing">Kemas Pesanan</button>
+   <button class="btn outline small" data-order-status="${o.id}|processing">Mulai Ditenun Dulu</button>`:''}
+  ${o.status==='packing'?`<button class="btn gold small" data-ship="${o.id}">Kirim Pesanan</button>`:''}
+  ${o.status==='shipped'?`<button class="btn small" data-order-status="${o.id}|completed">Tandai Selesai</button>`:''}
+  <button class="btn outline small" data-admin-order="${o.id}">Detail</button>`;
+ const wireOrderButtons=()=>{
+  document.querySelectorAll('[data-verify]').forEach(b=>b.onclick=async()=>{await api('/api/admin/payments/'+b.dataset.verify+'/verify',{method:'POST',body:JSON.stringify({note:'Terverifikasi admin'})});toast('Pembayaran terverifikasi');renderAdmin()});
+  document.querySelectorAll('[data-reject]').forEach(b=>b.onclick=async()=>{const note=prompt('Alasan penolakan bukti:');if(note===null)return;await api('/api/admin/payments/'+b.dataset.reject+'/reject',{method:'POST',body:JSON.stringify({note})});toast('Bukti ditolak, customer dapat mengunggah ulang');renderAdmin()});
+  document.querySelectorAll('[data-order-status]').forEach(b=>b.onclick=async()=>{const[id,st]=b.dataset.orderStatus.split('|');try{await api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})});toast('Status pesanan diperbarui');renderAdmin()}catch(x){toast(x.message)}});
+  document.querySelectorAll('[data-admin-order]').forEach(b=>b.onclick=()=>showOrder(b.dataset.adminOrder));
+  document.querySelectorAll('[data-ship]').forEach(b=>b.onclick=()=>{
+   const o=(ordersCache||[]).find(x=>x.id==b.dataset.ship);
+   openModal(`<span class="eyebrow">${esc(o?o.code:'')}</span><h2 style="font-size:38px;font-weight:300">Kirim Pesanan</h2>
+   <p class="muted">Kirim paket lewat ekspedisi pilihan customer, lalu isi nomor resinya di sini. Customer akan melihat resi ini di halaman lacak pesanan.</p>
+   <form class="form" id="shipForm">
+    <label>Ekspedisi<select class="field" name="courier">
+     ${['JNE','J&T Express','SiCepat','AnterAja','Pos Indonesia','GoSend / Grab','Lainnya'].map(c=>`<option ${o&&o.shipping_courier===c?'selected':''}>${c}</option>`).join('')}
+    </select></label>
+    <label>Nomor Resi *<input class="field" name="tracking_number" required placeholder="Nomor resi dari ekspedisi"></label>
+    <button class="btn gold">Tandai Dikirim</button></form>`);
+   $('#shipForm').onsubmit=async e=>{e.preventDefault();
+    const fd=new FormData(e.target);
+    try{await api('/api/admin/orders/'+b.dataset.ship+'/status',{method:'POST',body:JSON.stringify({status:'shipped',courier:fd.get('courier'),tracking_number:fd.get('tracking_number')})});
+     toast('Pesanan ditandai dikirim');closeModal();renderAdmin()}catch(x){toast(x.message)}};
+  });
+ };
+ if(adminTab==='stats'){
+  const s=await api('/api/admin/stats');
+  body.innerHTML=`
+  <div class="admin-kpis">
+   <div class="admin-kpi"><span>Omzet Terverifikasi</span><b>${rp(s.revenue)}</b><small>Dari pembayaran yang sudah Anda setujui</small></div>
+   <div class="admin-kpi"><span>Total Pesanan</span><b>${s.orders}</b><small>${pendingCount} bukti menunggu verifikasi</small></div>
+   <div class="admin-kpi"><span>Produk</span><b>${s.products}</b><small>Ready &amp; Pre-Order</small></div>
+   <div class="admin-kpi"><span>Customer</span><b>${s.users}</b><small>Akun terdaftar</small></div>
+  </div>
+  ${pendingCount?`<div class="alert" style="margin-bottom:22px">Ada <b>${pendingCount} bukti pembayaran</b> menunggu verifikasi. <a class="text-link" href="#admin-verify">Periksa sekarang</a></div>`:''}
+  <div class="two">
+   <div class="admin-card"><h2>Pesanan per Status</h2><p class="card-desc">Sebaran pesanan menurut tahapnya saat ini.</p>
+   ${s.by_status.length?s.by_status.map(x=>`<div class="row-between" style="padding:10px 0;border-bottom:1px solid var(--cream-2)"><span>${statusBadge(x.status)}</span><b>${x.c}</b></div>`).join(''):'<p class="muted">Belum ada pesanan.</p>'}</div>
+   <div class="admin-card"><h2>PO Mendekati Batas Pelunasan</h2><p class="card-desc">Pesanan PO yang batas pelunasannya dalam 7 hari atau sudah lewat.</p>
+   ${s.near_settlement.length?s.near_settlement.map(o=>`<div class="row-between" style="padding:10px 0;border-bottom:1px solid var(--cream-2)"><span><b>${esc(o.code)}</b><br><small>Sisa ${rp(o.remaining)} · batas ${fmtDay(o.settlement_deadline)} (${countdown(o.settlement_deadline)})</small></span><button class="btn outline small" data-admin-order="${o.id}">Kelola</button></div>`).join(''):'<p class="muted">Tidak ada PO yang mendekati batas dalam 7 hari.</p>'}</div>
+  </div>`;
+ }
+ if(adminTab==='verify'){
+  const items=[];
+  (ordersCache||[]).forEach(o=>o.payments.filter(p=>p.status==='pending').forEach(p=>items.push({o,p})));
+  body.innerHTML=items.length?items.map(({o,p})=>`
+   <div class="verify-item">
+    <a href="${esc(p.proof_path)}" target="_blank" rel="noopener"><img src="${esc(p.proof_path)}" alt="Bukti transfer ${esc(o.code)}"></a>
+    <div><b>${esc(o.code)}</b> · ${esc(o.user?.name||'')} (${esc(o.user?.email||'')})<br>
+    ${p.kind==='initial'?'Pembayaran awal':'Pelunasan'} sebesar <b>${rp(p.amount)}</b><br>
+    <small class="muted">Diunggah ${fmtDate(p.created_at)} · Total pesanan ${rp(o.total)} · Sisa ${rp(o.remaining)}</small><br>
+    <a class="text-link" href="${esc(p.proof_path)}" target="_blank" rel="noopener">Lihat bukti ukuran penuh</a></div>
+    <div class="admin-actions">
+     <button class="btn gold small" data-verify="${p.id}">Setujui</button>
+     <button class="btn danger small" data-reject="${p.id}">Tolak</button>
+     <button class="btn outline small" data-admin-order="${o.id}">Detail Pesanan</button>
+    </div>
+   </div>`).join('')
+  :'<div class="empty-admin">Tidak ada bukti pembayaran yang menunggu verifikasi. Semua sudah bersih.</div>';
+ }
+ if(adminTab==='orders'){
+  const orders=ordersCache||[];
+  body.innerHTML=`
+  <div class="admin-card">
+   <div class="admin-toolbar">
+    <input class="field" id="orderSearch" placeholder="Cari kode pesanan atau nama customer">
+    <select class="field" id="orderStatusFilter">
+     <option value="">Semua status</option>
+     ${Object.entries(statusLabel).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}
+    </select>
+   </div>
+   <div id="orderTableWrap"></div>
+  </div>`;
+  const draw=()=>{
+   const q=($('#orderSearch').value||'').toLowerCase(),st=$('#orderStatusFilter').value;
+   const list=orders.filter(o=>(!st||o.status===st)&&(!q||(o.code+' '+(o.user?.name||'')+' '+(o.user?.email||'')).toLowerCase().includes(q)));
+   $('#orderTableWrap').innerHTML=list.length?`<table class="admin-table">
+    <tr><th>Pesanan</th><th>Customer</th><th>Total / Sisa</th><th>Status</th><th>Aksi</th></tr>
+    ${list.map(o=>`<tr>
+     <td><b>${esc(o.code)}</b><br><small>${fmtDate(o.created_at)}<br>${o.items.map(i=>esc(i.name)+' × '+i.qty).join(', ')}</small></td>
+     <td>${esc(o.user?.name||'')}<br><small>${esc(o.user?.email||'')}</small></td>
+     <td>${rp(o.grand_total||o.total)}<br><small>Ongkir ${rp(o.shipping_cost||0)}${o.tracking_number?'<br>Resi '+esc(o.tracking_number):''}<br>Sisa ${rp(o.remaining)}${o.settlement_deadline?'<br>Batas pelunasan '+fmtDay(o.settlement_deadline):''}</small></td>
+     <td>${statusBadge(o)}${o.payments.some(p=>p.status==='pending')?'<br><small><a class="text-link" href="#admin-verify">Ada bukti menunggu</a></small>':''}</td>
+     <td><div class="admin-actions">${orderActions(o)}</div></td></tr>`).join('')}
+   </table>`:'<div class="empty-admin">Tidak ada pesanan yang cocok.</div>';
+   wireOrderButtons();
+  };
+  $('#orderSearch').oninput=draw;$('#orderStatusFilter').onchange=draw;draw();
+ }
+ if(adminTab==='products'){
+  const d=await api('/api/admin/products');
+  body.innerHTML=`
+  <div class="admin-card"><h2 id="productFormTitle">Tambah Produk</h2>
+  <p class="card-desc">Isi data produk Ready atau Pre-Order. Untuk mengubah produk yang sudah ada, klik tombol Edit pada tabel di bawah.</p>
+  <form class="form" id="productForm">
+   <input type="hidden" name="id">
+   <div class="two"><label>Nama Produk*<input class="field" name="name" required></label>
+   <label>Kategori*<input class="field" name="category" required placeholder="Mis. Koleksi Klasik"></label></div>
+   <label>Deskripsi<textarea class="field" name="description" rows="3"></textarea></label>
+   <div class="two"><label>Harga (Rp)*<input class="field" name="price" type="number" min="1" required></label>
+   <label>Jenis<select class="field" name="type"><option value="ready">Ready — stok siap kirim</option><option value="po">Pre-Order — ditenun khusus</option></select></label></div>
+   <div class="two"><label>Stok / Kuota PO*<input class="field" name="stock" type="number" min="0" required></label>
+   <label>Estimasi PO (hari)<input class="field" name="po_days" type="number" min="0" value="0"></label></div>
+   <label>Berat Produk (gram)* — untuk hitung ongkir<input class="field" name="weight_grams" type="number" min="1" value="500" required></label>
+   <div class="two"><label>URL Foto<input class="field" name="image_url" placeholder="/img/foto1.png atau https://..."></label>
+   <label>atau Unggah Foto<input class="field" name="image" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
+   <label>Status Tampil<select class="field" name="active"><option value="1">Aktif — tampil di toko</option><option value="0">Nonaktif — disembunyikan</option></select></label>
+   <div class="admin-actions"><button class="btn gold">Simpan Produk</button>
+   <button class="btn outline hidden" type="button" id="cancelEdit">Batal Edit</button></div>
+  </form></div>
+  <div class="admin-card"><h2>Daftar Produk (${d.products.length})</h2>
+  <p class="card-desc">Produk bertanda CONTOH adalah data sementara, ganti dengan produk asli.</p>
+  <table class="admin-table">
+   <tr><th>Foto</th><th>Produk</th><th>Jenis</th><th>Harga</th><th>Stok/Kuota</th><th>Status</th><th>Aksi</th></tr>
+   ${d.products.map(p=>`<tr>
+    <td><img class="admin-thumb" src="${esc(p.image||'/img/foto1.png')}" alt=""></td>
+    <td><b>${esc(p.name)}</b><br><small>${esc(p.category)}${p.is_example?' · CONTOH':''}</small></td>
+    <td><span class="badge-status ${p.type==='ready'?'ok':'info'}">${p.type==='ready'?'Ready':'Pre-Order'+(p.po_days?' · '+p.po_days+' hari':'')}</span></td>
+    <td>${rp(p.price)}</td><td>${p.stock}<br><small>${p.weight_grams||500} gram</small></td>
+    <td><span class="badge-status ${p.active?'ok':'neutral'}">${p.active?'Aktif':'Nonaktif'}</span></td>
+    <td><div class="admin-actions">
+     <button class="btn outline small" data-edit-product='${esc(JSON.stringify(p))}'>Edit</button>
+     ${p.active?`<button class="btn danger small" data-delete-product="${p.id}">Nonaktifkan</button>`:''}
+    </div></td></tr>`).join('')}
+  </table></div>`;
+  $('#productForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);const id=fd.get('id');fd.delete('id');
+   try{await api(id?'/api/admin/products/'+id:'/api/admin/products',{method:id?'PUT':'POST',body:fd});toast('Produk disimpan');await loadBase();renderAdmin()}catch(x){toast(x.message)}};
+  document.querySelectorAll('[data-edit-product]').forEach(b=>b.onclick=()=>{
+   const p=JSON.parse(b.dataset.editProduct),f=$('#productForm');
+   Object.keys(p).forEach(k=>{if(f.elements[k])f.elements[k].value=p[k]});
+   f.elements.image_url.value=p.image;
+   $('#productFormTitle').textContent='Edit Produk: '+p.name;
+   $('#cancelEdit').classList.remove('hidden');
+   window.scrollTo({top:0,behavior:'smooth'})});
+  $('#cancelEdit').onclick=()=>renderAdmin();
+  document.querySelectorAll('[data-delete-product]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('Nonaktifkan produk ini dari toko?'))return;
+   await api('/api/admin/products/'+b.dataset.deleteProduct,{method:'DELETE'});toast('Produk dinonaktifkan');await loadBase();renderAdmin()});
+ }
+ if(adminTab==='users'){
+  const d=await api('/api/admin/users');
+  body.innerHTML=`<div class="admin-card">
+   <div class="admin-toolbar"><input class="field" id="userSearch" placeholder="Cari nama atau email pengguna"></div>
+   <div id="userTableWrap"></div></div>`;
+  const draw=()=>{
+   const q=($('#userSearch').value||'').toLowerCase();
+   const list=d.users.filter(u=>!q||(u.name+' '+u.email).toLowerCase().includes(q));
+   $('#userTableWrap').innerHTML=list.length?`<table class="admin-table">
+    <tr><th>Nama</th><th>Email</th><th>Peran</th><th>WhatsApp</th><th>Alamat</th><th>Terdaftar</th></tr>
+    ${list.map(u=>`<tr><td><b>${esc((u.title?u.title+' ':'')+u.name)}</b>${u.birth_date?'<br><small>Lahir '+fmtDay(u.birth_date)+'</small>':''}</td>
+     <td>${esc(u.email)}</td>
+     <td><span class="badge-status ${u.role==='admin'?'info':'neutral'}">${u.role==='admin'?'Admin':'Customer'}</span></td>
+     <td>${esc(u.phone||'-')}</td><td>${esc(u.address||'-')}</td><td>${fmtDay(u.created_at)}</td></tr>`).join('')}
+   </table>`:'<div class="empty-admin">Tidak ada pengguna yang cocok.</div>';
+  };
+  $('#userSearch').oninput=draw;draw();
+ }
+
+ if(adminTab==='shipping'){
+  const d=await api('/api/admin/shipping');
+  const zoneCols=[['sumatera_barat','Sumatera Barat'],['sumatera','Sumatera'],['jawa','Jawa'],['kalimantan_sulawesi','Kalimantan & Sulawesi'],['indonesia_timur','Indonesia Timur']];
+  body.innerHTML=`
+  <div class="alert" style="margin-bottom:22px">Tarif di bawah adalah <b>estimasi awal per kg</b>. Sesuaikan dengan tarif ekspedisi sebenarnya sebelum dipakai jualan. Ongkir customer = berat dibulatkan ke kg × tarif zona provinsi tujuan. Kosongkan tarif bila layanan tidak tersedia di zona itu.</div>
+  <div class="admin-card"><h2>Tambah Layanan Ekspedisi</h2>
+  <form class="form" id="shipFormAdmin">
+   <div class="two"><label>Nama Ekspedisi*<input class="field" name="courier" required placeholder="Mis. JNE"></label>
+   <label>Nama Layanan*<input class="field" name="service_name" required placeholder="Mis. Reguler / Hemat / Next Day"></label></div>
+   <div class="two"><label>Tingkat<select class="field" name="tier"><option value="hemat">Hemat</option><option value="reguler" selected>Reguler</option><option value="nextday">Next Day</option><option value="instant">Instant</option><option value="pickup">Ambil di Atelier</option></select></label>
+   <label>Estimasi Tiba (hari)<span class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><input class="field" name="eta_min" type="number" min="0" value="2" placeholder="Min"><input class="field" name="eta_max" type="number" min="0" value="4" placeholder="Maks"></span></label></div>
+   <div class="two">${zoneCols.map(z=>`<label>Tarif/kg ${z[1]} (Rp)<input class="field" name="rate_${z[0]}" type="number" min="0" placeholder="Kosong = tidak tersedia"></label>`).join('')}</div>
+   <button class="btn gold">Tambah Layanan</button></form></div>
+  <div class="admin-card"><h2>Layanan Ekspedisi (${d.services.length})</h2>
+  <table class="admin-table"><tr><th>Ekspedisi</th><th>Estimasi</th>${zoneCols.map(z=>`<th>${z[1]}</th>`).join('')}<th>Status</th><th>Aksi</th></tr>
+  ${d.services.map(svc=>`<tr><td><b>${esc(svc.courier)}</b><br><small>${esc(svc.service_name)}</small></td>
+   <td>${svc.eta_min}–${svc.eta_max} hari</td>
+   ${zoneCols.map(z=>`<td>${svc.rates[z[0]]===null||svc.rates[z[0]]===undefined?'-':rp(svc.rates[z[0]])}</td>`).join('')}
+   <td><span class="badge-status ${svc.active?'ok':'neutral'}">${svc.active?'Aktif':'Nonaktif'}</span></td>
+   <td><div class="admin-actions"><button class="btn outline small" data-edit-ship='${esc(JSON.stringify(svc))}'>Edit Tarif</button>
+   ${svc.active?`<button class="btn danger small" data-del-ship="${svc.id}">Nonaktifkan</button>`:''}</div></td></tr>`).join('')}
+  </table></div>`;
+  const readShipForm=f=>{const fd=new FormData(f);const rates={};
+   zoneCols.forEach(z=>{const v=fd.get('rate_'+z[0]);rates[z[0]]=v===''||v===null?null:Number(v)});
+   return{courier:fd.get('courier'),service_name:fd.get('service_name'),tier:fd.get('tier'),eta_min:Number(fd.get('eta_min')),eta_max:Number(fd.get('eta_max')),rates,active:true}};
+  $('#shipFormAdmin').onsubmit=async e=>{e.preventDefault();
+   try{await api('/api/admin/shipping',{method:'POST',body:JSON.stringify(readShipForm(e.target))});toast('Layanan ekspedisi ditambahkan');renderAdmin()}catch(x){toast(x.message)}};
+  document.querySelectorAll('[data-del-ship]').forEach(b=>b.onclick=async()=>{if(!confirm('Nonaktifkan layanan ini?'))return;await api('/api/admin/shipping/'+b.dataset.delShip,{method:'DELETE'});renderAdmin()});
+  document.querySelectorAll('[data-edit-ship]').forEach(b=>b.onclick=()=>{
+   const svc=JSON.parse(b.dataset.editShip);
+   openModal(`<span class="eyebrow">Ekspedisi</span><h2 style="font-size:36px;font-weight:300">Edit ${esc(svc.courier)} — ${esc(svc.service_name)}</h2>
+   <form class="form" id="shipEditForm">
+    <input type="hidden" name="courier" value="${esc(svc.courier)}"><input type="hidden" name="service_name" value="${esc(svc.service_name)}"><input type="hidden" name="tier" value="${esc(svc.tier)}">
+    <div class="two"><label>Estimasi Min (hari)<input class="field" name="eta_min" type="number" min="0" value="${svc.eta_min}"></label>
+    <label>Estimasi Maks (hari)<input class="field" name="eta_max" type="number" min="0" value="${svc.eta_max}"></label></div>
+    ${zoneCols.map(z=>`<label>Tarif/kg ${z[1]} (Rp)<input class="field" name="rate_${z[0]}" type="number" min="0" value="${svc.rates[z[0]]??''}" placeholder="Kosong = tidak tersedia"></label>`).join('')}
+    <button class="btn gold">Simpan Tarif</button></form>`);
+   $('#shipEditForm').onsubmit=async e=>{e.preventDefault();
+    try{await api('/api/admin/shipping/'+svc.id,{method:'PUT',body:JSON.stringify(readShipForm(e.target))});toast('Tarif disimpan');closeModal();renderAdmin()}catch(x){toast(x.message)}};
+  });
+ }
+ if(adminTab==='vouchers'){
+  const d=await api('/api/admin/vouchers');
+  body.innerHTML=`
+  <div class="admin-card"><h2>Buat Voucher</h2><p class="card-desc">Customer memasukkan kode voucher saat checkout. Diskon mengurangi pembayaran sekarang.</p>
+  <form class="form" id="voucherForm">
+   <div class="two"><label>Kode Voucher*<input class="field" name="code" required placeholder="Mis. MERI10" style="text-transform:uppercase"></label>
+   <label>Jenis<select class="field" name="type"><option value="percent">Diskon Persen (%)</option><option value="nominal">Diskon Nominal (Rp)</option><option value="free_shipping">Gratis Ongkir</option></select></label></div>
+   <div class="two"><label>Nilai (persen / Rp)<input class="field" name="value" type="number" min="0" value="10"></label>
+   <label>Minimum Belanja (Rp)<input class="field" name="min_spend" type="number" min="0" value="0"></label></div>
+   <div class="two"><label>Maksimum Diskon (Rp, 0 = tanpa batas)<input class="field" name="max_discount" type="number" min="0" value="0"></label>
+   <label>Kuota Pemakaian (0 = tanpa batas)<input class="field" name="usage_limit" type="number" min="0" value="0"></label></div>
+   <div class="two"><label>Berlaku Mulai<input class="field" name="starts_at" type="datetime-local"></label>
+   <label>Berlaku Sampai<input class="field" name="ends_at" type="datetime-local"></label></div>
+   <div class="two"><label>Batas per Customer (0 = tanpa batas)<input class="field" name="per_user_limit" type="number" min="0" value="0"></label>
+   <label>Berlaku Untuk<select class="field" name="applies_to"><option value="all">Semua Produk</option><option value="ready">Ready Saja</option><option value="po">Pre-Order Saja</option></select></label></div>
+   <label>Keterangan<input class="field" name="description" placeholder="Mis. Sambutan pelanggan baru"></label>
+   <label>Status<select class="field" name="active"><option value="1">Aktif</option><option value="0">Nonaktif</option></select></label>
+   <button class="btn gold">Buat Voucher</button></form></div>
+  <div class="admin-card"><h2>Daftar Voucher (${d.vouchers.length})</h2>
+  <table class="admin-table"><tr><th>Kode</th><th>Jenis</th><th>Min. Belanja</th><th>Terpakai</th><th>Status</th><th>Aksi</th></tr>
+  ${d.vouchers.map(v=>`<tr><td><b>${esc(v.code)}</b>${v.is_example?' <span class="badge-status wait">Contoh</span>':''}<br><small>${esc(v.description||'')}</small>
+   <br><small>${v.applies_to==='po'?'Khusus PO':v.applies_to==='ready'?'Khusus Ready':'Semua produk'}${v.per_user_limit?' · maks '+v.per_user_limit+'x/customer':''}${v.ends_at?' · s.d. '+fmtDay(v.ends_at):''}</small></td>
+   <td>${v.type==='percent'?('Diskon '+v.value+'%'):v.type==='nominal'?('Diskon '+rp(v.value)):'Gratis Ongkir'}${v.max_discount?'<br><small>Maks '+rp(v.max_discount)+'</small>':''}</td>
+   <td>${rp(v.min_spend)}</td><td>${v.used_count}${v.usage_limit?' / '+v.usage_limit:''}</td>
+   <td><span class="badge-status ${v.active?'ok':'neutral'}">${v.active?'Aktif':'Nonaktif'}</span></td>
+   <td><div class="admin-actions">${v.active?`<button class="btn danger small" data-del-voucher="${v.id}">Nonaktifkan</button>`:`<button class="btn gold small" data-activate-voucher="${v.id}">Aktifkan</button>`}</div></td></tr>`).join('')}
+  </table></div>`;
+  $('#voucherForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
+   const body={code:fd.get('code'),type:fd.get('type'),value:Number(fd.get('value')||0),min_spend:Number(fd.get('min_spend')||0),
+    max_discount:Number(fd.get('max_discount')||0),usage_limit:Number(fd.get('usage_limit')||0),
+    per_user_limit:Number(fd.get('per_user_limit')||0),applies_to:fd.get('applies_to'),description:fd.get('description'),
+    starts_at:fd.get('starts_at')?new Date(fd.get('starts_at')).toISOString():null,
+    ends_at:fd.get('ends_at')?new Date(fd.get('ends_at')).toISOString():null,active:fd.get('active')==='1'};
+   try{await api('/api/admin/vouchers',{method:'POST',body:JSON.stringify(body)});toast('Voucher dibuat');renderAdmin()}catch(x){toast(x.message)}};
+  document.querySelectorAll('[data-del-voucher]').forEach(b=>b.onclick=async()=>{await api('/api/admin/vouchers/'+b.dataset.delVoucher,{method:'DELETE'});renderAdmin()});
+  document.querySelectorAll('[data-activate-voucher]').forEach(b=>b.onclick=async()=>{
+   const v=d.vouchers.find(x=>x.id==b.dataset.activateVoucher);
+   try{await api('/api/admin/vouchers/'+v.id,{method:'PUT',body:JSON.stringify({...v,active:true})});toast('Kupon '+v.code+' aktif');renderAdmin()}catch(x){toast(x.message)}});
+ }
+ if(adminTab==='promo'){
+  const d=await api('/api/admin/promo');
+  const toLocal=v=>v?new Date(new Date(v).getTime()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):'';
+  body.innerHTML=`
+  <form class="admin-card form" id="bannerForm"><h2>Banner Pengumuman Promo</h2>
+   <p class="card-desc">Tampil di garis pengumuman paling atas toko. Aktifkan hanya bila promo benar-benar berjalan.</p>
+   <label>Teks Banner<input class="field" name="promo_banner_text" maxlength="200" value="${esc(d.banner.text||'')}" placeholder="Mis. Flash Sale hari ini — stok terbatas"></label>
+   <label>Tautan Tujuan<input class="field" name="promo_banner_link" value="${esc(d.banner.link||'#koleksi')}" placeholder="#koleksi"></label>
+   <label>Status<select class="field" name="promo_banner_active"><option value="1" ${d.banner.active?'selected':''}>Aktif</option><option value="0" ${d.banner.active?'':'selected'}>Nonaktif</option></select></label>
+   <button class="btn gold">Simpan Banner</button></form>
+  <div class="admin-card"><h2>Buat Flash Sale</h2>
+   <p class="card-desc">Harga flash dihitung server saat checkout selama sesi berjalan dan kuota tersisa. Setelah sesi berakhir atau kuota habis, harga kembali normal otomatis.</p>
+   <form class="form" id="flashForm">
+   <label>Nama Sesi*<input class="field" name="name" required placeholder="Mis. Flash Sale Akhir Pekan"></label>
+   <div class="two"><label>Mulai*<input class="field" name="starts_at" type="datetime-local" required></label>
+   <label>Selesai*<input class="field" name="ends_at" type="datetime-local" required></label></div>
+   <label>Produk<select class="field" name="product_id">${products.map(pr=>`<option value="${pr.id}">${esc(pr.name)} — ${rp(pr.price)}</option>`).join('')}</select></label>
+   <div class="two"><label>Harga Flash (Rp)*<input class="field" name="flash_price" type="number" min="1" required></label>
+   <label>Kuota Flash*<input class="field" name="quota" type="number" min="1" value="2" required></label></div>
+   <label>Status<select class="field" name="active"><option value="0">Terjadwal / Nonaktif</option><option value="1">Aktif</option></select></label>
+   <button class="btn gold">Buat Flash Sale</button></form></div>
+  <div class="admin-card"><h2>Daftar Flash Sale (${d.flash_sales.length})</h2>
+  ${d.flash_sales.length?`<table class="admin-table"><tr><th>Sesi</th><th>Waktu</th><th>Produk & Kuota</th><th>Status</th><th>Aksi</th></tr>
+  ${d.flash_sales.map(sale=>`<tr><td><b>${esc(sale.name)}</b>${sale.is_example?' <span class="badge-status wait">Contoh</span>':''}</td>
+   <td>${fmtDate(sale.starts_at)}<br>s.d. ${fmtDate(sale.ends_at)}</td>
+   <td>${sale.items.map(it=>`${esc(it.product_name)}<br><small><span class="price-old">${rp(it.original_price)}</span> <b class="price-flash">${rp(it.flash_price)}</b> · terjual ${it.sold}/${it.quota}</small>`).join('<br>')}</td>
+   <td><span class="badge-status ${sale.active?'ok':'neutral'}">${sale.active?'Aktif':'Nonaktif'}</span></td>
+   <td><div class="admin-actions">${sale.active?`<button class="btn danger small" data-del-flash="${sale.id}">Nonaktifkan</button>`:`<button class="btn gold small" data-activate-flash="${sale.id}">Aktifkan</button>`}</div></td></tr>`).join('')}
+  </table>`:'<p class="muted">Belum ada sesi flash sale.</p>'}
+  <p class="muted">Sesi bertanda CONTOH masih nonaktif/terjadwal. Periksa harga dan waktunya, lalu aktifkan bila sudah sesuai.</p></div>`;
+  $('#bannerForm').onsubmit=async e=>{e.preventDefault();
+   try{await api('/api/admin/settings',{method:'PUT',body:new FormData(e.target)});toast('Banner promo disimpan');await loadBase();renderAdmin()}catch(x){toast(x.message)}};
+  $('#flashForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
+   const payload={name:fd.get('name'),starts_at:new Date(fd.get('starts_at')).toISOString(),ends_at:new Date(fd.get('ends_at')).toISOString(),
+    active:fd.get('active')==='1',items:[{product_id:Number(fd.get('product_id')),flash_price:Number(fd.get('flash_price')),quota:Number(fd.get('quota'))}]};
+   try{await api('/api/admin/flash-sales',{method:'POST',body:JSON.stringify(payload)});toast('Flash sale dibuat');await loadBase();renderAdmin()}catch(x){toast(x.message)}};
+  document.querySelectorAll('[data-del-flash]').forEach(b=>b.onclick=async()=>{await api('/api/admin/flash-sales/'+b.dataset.delFlash,{method:'DELETE'});await loadBase();renderAdmin()});
+  document.querySelectorAll('[data-activate-flash]').forEach(b=>b.onclick=async()=>{
+   const sale=d.flash_sales.find(x=>x.id==b.dataset.activateFlash);
+   try{await api('/api/admin/flash-sales/'+sale.id,{method:'PUT',body:JSON.stringify({active:true})});toast('Flash sale aktif');await loadBase();renderAdmin()}catch(x){toast(x.message)}});
+ }
+ if(adminTab==='reviews'){
+  const d=await api('/api/admin/reviews');
+  const unreplied=d.summary?.unreplied||0;
+  body.innerHTML=`
+  <div class="admin-kpis">
+   <div class="admin-kpi"><span>Total Ulasan</span><b>${d.summary?.total||0}</b><small>Dari pesanan customer yang selesai</small></div>
+   <div class="admin-kpi"><span>Belum Dibalas</span><b>${unreplied}</b><small>Balas agar customer merasa diperhatikan</small></div>
+   <div class="admin-kpi"><span>Disembunyikan</span><b>${d.summary?.hidden_count||0}</b><small>Tidak tampil di halaman produk</small></div>
+  </div>
+  <div class="admin-toolbar"><input class="field" id="adminReviewSearch" type="search" placeholder="Cari produk, customer, atau isi ulasan">
+  <select class="field" id="adminReviewFilter"><option value="">Semua ulasan</option><option value="unreplied">Belum dibalas</option><option value="replied">Sudah dibalas</option><option value="hidden">Disembunyikan</option></select></div>
+  <div id="adminReviewsList">
+  ${d.reviews.length?d.reviews.map(r=>`
+  <article class="admin-card admin-review" data-state="${r.hidden?'hidden':(r.admin_reply?'replied':'unreplied')}" data-text="${esc((r.product_name+' '+r.customer_name+' '+r.customer_email+' '+(r.comment||'')+' '+(r.admin_reply||'')).toLowerCase())}">
+   <div class="admin-review-head">
+    <img class="admin-thumb" src="${esc(r.product_image||'/img/foto1.png')}" alt="">
+    <div><b>${esc(r.product_name)}</b><br>
+    <span class="stars-gold">${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</span>
+    <small class="muted">oleh ${esc(r.customer_name)} (${esc(r.customer_email)}) · pesanan ${esc(r.order_code)} · ${fmtDay(r.created_at)}</small>
+    ${r.hidden?'<span class="badge-status bad">Disembunyikan</span>':''}</div>
+    <a class="btn outline small" href="#produk-${r.product_id}">Lihat Produk</a>
+   </div>
+   ${r.comment?`<p class="admin-review-comment">${esc(r.comment)}</p>`:'<p class="muted">Customer tidak menulis komentar.</p>'}
+   ${r.image_path?`<a href="${esc(r.image_path)}" target="_blank" rel="noopener"><img class="review-photo" src="${esc(r.image_path)}" alt="Foto ulasan customer"></a>`:''}
+   <form class="form reply-form" data-reply-form="${r.id}">
+    <label>Balasan Meri Songket
+     <textarea class="field" name="reply" rows="3" maxlength="1000" placeholder="Tulis balasan resmi toko untuk ulasan ini...">${esc(r.admin_reply||'')}</textarea></label>
+    <div class="admin-actions">
+     <button class="btn gold small">${r.admin_reply?'Simpan Perubahan Balasan':'Kirim Balasan'}</button>
+     ${r.admin_reply?`<button type="button" class="btn danger small" data-delete-reply="${r.id}">Hapus Balasan</button>`:''}
+     <button type="button" class="btn outline small" data-toggle-hide="${r.id}">${r.hidden?'Tampilkan Lagi':'Sembunyikan Ulasan'}</button>
+    </div>
+    ${r.admin_reply_at?`<small class="muted">Balasan terakhir ${fmtDate(r.admin_reply_at)}</small>`:''}
+   </form>
+  </article>`).join(''):'<div class="empty-admin">Belum ada ulasan customer. Ulasan muncul setelah customer menyelesaikan pesanan dan memberi penilaian.</div>'}
+  <p class="muted hidden" id="adminReviewsEmpty">Tidak ada ulasan yang cocok.</p>
+  </div>`;
+  document.querySelectorAll('[data-reply-form]').forEach(f=>f.onsubmit=async e=>{e.preventDefault();
+   const reply=new FormData(f).get('reply');
+   try{await api('/api/admin/reviews/'+f.dataset.replyForm+'/reply',{method:'POST',body:JSON.stringify({reply})});
+    toast(String(reply).trim()?'Balasan ulasan tersimpan dan tampil di produk':'Balasan dihapus');renderAdmin()}catch(x){toast(x.message)}});
+  document.querySelectorAll('[data-delete-reply]').forEach(b=>b.onclick=async()=>{
+   if(!confirm('Hapus balasan admin untuk ulasan ini?'))return;
+   try{await api('/api/admin/reviews/'+b.dataset.deleteReply+'/reply',{method:'DELETE'});toast('Balasan dihapus');renderAdmin()}catch(x){toast(x.message)}});
+  document.querySelectorAll('[data-toggle-hide]').forEach(b=>b.onclick=async()=>{
+   try{await api('/api/admin/reviews/'+b.dataset.toggleHide+'/hide',{method:'POST',body:'{}'});toast('Status tampil ulasan diperbarui');renderAdmin()}catch(x){toast(x.message)}});
+  const aSearch=$('#adminReviewSearch'),aFilter=$('#adminReviewFilter');
+  const applyAdminReviewFilter=()=>{const q=(aSearch?.value||'').trim().toLowerCase(),f=aFilter?.value||'';let visible=0;
+   document.querySelectorAll('.admin-review').forEach(el=>{
+    const show=(!q||el.dataset.text.includes(q))&&(!f||el.dataset.state===f||(f==='unreplied'&&el.dataset.state==='unreplied'));
+    el.classList.toggle('hidden',!show);if(show)visible++});
+   const empty=$('#adminReviewsEmpty');if(empty)empty.classList.toggle('hidden',visible>0||!d.reviews.length)};
+  if(aSearch)aSearch.oninput=applyAdminReviewFilter;
+  if(aFilter)aFilter.onchange=applyAdminReviewFilter;
+ }
+ if(adminTab==='settings'){
+  body.innerHTML=`<div class="two">
+  <form class="admin-card form" id="settingsForm"><h2>QRIS Terpusat</h2>
+   <p class="card-desc">Satu-satunya QRIS yang ditampilkan ke customer saat pembayaran.</p>
+   ${settings.qris_image?`<img class="qris" src="${esc(settings.qris_image)}" alt="QRIS toko">`:'<div class="alert danger">QRIS belum diunggah. Customer belum dapat membayar sampai QRIS asli diunggah di sini.</div>'}
+   <label>Unggah / Ganti Gambar QRIS<input class="field" type="file" name="qris" accept="image/png,image/jpeg,image/webp"></label>
+   <h2 style="margin-top:14px">Batas Waktu</h2>
+   <label>Batas pembayaran awal (jam)<input class="field" name="initial_payment_hours" type="number" min="1" value="${settings.initial_payment_hours}"></label>
+   <label>Masa tenggang pelunasan setelah estimasi PO (hari)<input class="field" name="settlement_grace_days" type="number" min="0" value="${settings.settlement_grace_days}"></label>
+   <button class="btn gold">Simpan Pengaturan</button></form>
+  <div class="admin-card"><h2>Keamanan Admin</h2>
+   <p class="card-desc">Ganti password awal admin agar panel ini aman. Password awal bawaan tidak boleh dipakai untuk penggunaan publik.</p>
+   <a class="btn outline" href="#akun">Ganti Password</a>
+   <h2 style="margin-top:30px">Aturan yang Berlaku</h2>
+   <p class="muted">Pembayaran awal: ${settings.initial_payment_hours} jam sejak checkout.<br>
+   Batas pelunasan: estimasi PO selesai + ${settings.settlement_grace_days} hari.<br>
+   DP PO: bebas ditentukan customer.</p></div></div>`;
+  $('#settingsForm').onsubmit=async e=>{e.preventDefault();
+   try{settings=await api('/api/admin/settings',{method:'PUT',body:new FormData(e.target)});toast('Pengaturan disimpan');renderAdmin()}catch(x){toast(x.message)}};
+ }
+ if(adminTab==='notifications'){
+  const d=await api('/api/notifications');
+  body.innerHTML=d.notifications.length?d.notifications.map(n=>`
+   <div class="admin-card" style="padding:20px 24px"><b>${esc(n.title)}</b>${n.is_read?'':' <span class="badge-status wait">Baru</span>'}
+   <p class="muted" style="margin:8px 0">${esc(n.message)}</p><small>${fmtDate(n.created_at)}</small></div>`).join('')
+  :'<div class="empty-admin">Belum ada notifikasi untuk admin.</div>';
+  await api('/api/notifications/read',{method:'POST',body:'{}'});loadNotifBadge();
+ }
+ wireOrderButtons();
+ setTimeout(initReveal,30);
+}
+
+async function showNotifications(){if(!user){openLoginDrawer();return}const d=await api('/api/notifications');
+ openDrawer(`<span class="eyebrow">Notifikasi</span><h2 style="font-size:38px;font-weight:300">Kabar Terbaru</h2>${d.notifications.length?d.notifications.map(n=>`<div class="panel" style="padding:18px"><b>${esc(n.title)}</b><p class="muted">${esc(n.message)}</p><small>${fmtDate(n.created_at)}</small></div>`).join(''):'<p class="muted">Belum ada notifikasi.</p>'}`);
+ await api('/api/notifications/read',{method:'POST',body:'{}'});loadNotifBadge()}
+
+function route(){
+ closeAccountMenu();
+ const raw=location.hash||'#home';
+ const [path,qs]=raw.split('?');
+ const params=new URLSearchParams(qs||'');
+ window.scrollTo(0,0);
+ closeMega();closeMobile();
+ if(path==='#koleksi'){
+  if(params.has('type'))catalogState.type=params.get('type')||'';
+  if(params.has('category'))catalogState.category=params.get('category')||'';
+  if(params.has('q'))catalogState.q=params.get('q')||'';
+  renderCatalog();
+ }
+ else if(path.startsWith('#produk-'))renderProduct(path.slice(8));
+ else if(path==='#checkout')renderCheckout();
+ else if(path==='#akun')renderAccount();
+ else if(path==='#daftar')renderRegister();
+ else if(path==='#orders')renderOrders();
+ else if(path.startsWith('#admin')){
+  const map={'#admin':'stats','#admin-orders':'orders','#admin-verify':'verify','#admin-products':'products','#admin-users':'users','#admin-settings':'settings','#admin-shipping':'shipping','#admin-vouchers':'vouchers','#admin-promo':'promo','#admin-reviews':'reviews','#admin-notifications':'notifications'};
+  if(map[path])adminTab=map[path];
+  if(user&&user.role!=='admin'){toast('Menu admin khusus administrator');location.hash='#home';return}
+  renderAdmin()}
+ else if(path==='#wishlist')renderWishlist();
+ else if(path==='#cerita')renderStory();
+ else if(path==='#penenun')renderWeavers();
+ else if(path==='#layanan')renderServices();
+ else renderHome();
+ setTimeout(()=>{initReveal();initCountdowns()},30);
+}
+document.addEventListener('click',async e=>{
+ const add=e.target.closest('[data-add]');if(add){if(user&&user.role==='admin'){location.hash='#admin-products';return}const id=Number(add.dataset.add);const ex=cart.find(i=>i.product_id===id);const p=products.find(x=>x.id===id);
+  if(ex){if(ex.qty>=p.stock)return toast('Stok/kuota tidak mencukupi');ex.qty++}else cart.push({product_id:id,qty:1});saveCart();toast(p.name+' masuk keranjang');showCart();return}
+ const det=e.target.closest('[data-detail]');if(det){showDetail(det.dataset.detail);return}
+ const wish=e.target.closest('[data-wish]');if(wish){e.stopPropagation();if(user&&user.role==='admin')return;if(!user){sessionStorage.setItem('meri_redirect',location.hash||'#wishlist');openLoginDrawer();toast('Masuk untuk memakai wishlist');return}
+  const d=await api('/api/wishlist/'+wish.dataset.wish,{method:'POST',body:'{}'});d.wishlisted?wishlistIds.add(Number(wish.dataset.wish)):wishlistIds.delete(Number(wish.dataset.wish));toast(d.wishlisted?'Disimpan ke wishlist':'Dihapus dari wishlist');route();return}
+ const q=e.target.closest('[data-qty]');if(q){const[id,delta]=q.dataset.qty.split('|');const item=cart.find(i=>i.product_id==id);item.qty+=Number(delta);if(item.qty<1)cart=cart.filter(i=>i.product_id!=id);saveCart();showCart();return}
+ const rem=e.target.closest('[data-remove]');if(rem){cart=cart.filter(i=>i.product_id!=rem.dataset.remove);saveCart();showCart();return}
+ const ord=e.target.closest('[data-order]');if(ord){showOrder(ord.dataset.order);return}
+ if(e.target.closest('[data-close-modal]'))closeModal();
+ if(e.target.closest('[data-close-drawer]')||e.target.closest('[data-close-drawer-link]'))closeDrawer();
+ if(e.target.closest('[data-close-mobile]'))closeMobile();
+});
+
+/* ---------- header: shrink, mega menu, mobile drawer, search ---------- */
+const headerEl=$('#siteHeader');
+window.addEventListener('scroll',()=>{headerEl.classList.toggle('scrolled',window.scrollY>60)},{passive:true});
+const megaData={
+ koleksi:{img:'/img/foto1.png',label:'Koleksi Meri',cols:[
+  ['Jelajahi',[['Semua Koleksi','#koleksi'],['Koleksi Ready','#koleksi?type=ready'],['Pre-Order','#koleksi?type=po']]],
+  ['Kategori',[]],
+  ['Layanan',[['Concierge','#layanan'],['Perawatan','#layanan'],['Pengiriman & Retur','#layanan']]]]},
+ ready:{img:'/img/generated-songket-hitam-emas.png',label:'Koleksi Ready',cols:[
+  ['Ready',[['Semua Ready','#koleksi?type=ready'],['Edisi Terbatas','#koleksi?category='+encodeURIComponent('Edisi Terbatas')],['Selendang','#koleksi?category=Selendang']]],
+  ['Kategori',[]],
+  ['Bantuan',[['Cara Membeli','#layanan'],['Pembayaran QRIS','#layanan'],['Pesanan Saya','#orders']]]]},
+ po:{img:'/img/generated-songket-emas-merah.png',label:'Pre-Order',cols:[
+  ['Pre-Order',[['Semua Pre-Order','#koleksi?type=po'],['Pesanan Khusus','#koleksi?category='+encodeURIComponent('Pesanan Khusus')],['Koleksi Bangsawan','#koleksi?category='+encodeURIComponent('Koleksi Bangsawan')]]],
+  ['Cara PO',[['DP Bebas','#layanan'],['Estimasi & Pelunasan','#layanan'],['Concierge','#layanan']]],
+  ['Kategori',[]]]},
+ motif:{img:'/img/motif-pucuk-rebung.png',label:'Motif Pandai Sikek',cols:[
+  ['Motif Pilihan',[['Pucuk Rebung','#koleksi?q='+encodeURIComponent('Pucuk Rebung')],['Kaluak Limo','#koleksi?q='+encodeURIComponent('Kaluak Limo')],['Detail Emas','#koleksi?q='+encodeURIComponent('Detail Emas')]]],
+  ['Kategori',[]],
+  ['Cerita',[['Cerita Meri','#cerita'],['Para Penenun','#penenun'],['Proses Pembuatan','#cerita']]]]},
+ layanan:{img:'/img/detail-songket-emas.png',label:'Layanan Meri',cols:[
+  ['Layanan',[['Concierge','#layanan'],['Perawatan Songket','#layanan'],['Pengiriman','#layanan'],['Pengembalian','#layanan']]],
+  ['Bantuan',[['Pertanyaan Umum','#layanan'],['Pesanan Saya','#orders'],['Akun Saya','#akun']]],
+  ['Atelier',[['Cerita Meri','#cerita'],['Para Penenun','#penenun'],['Koleksi','#koleksi']]]]}
+};
+function megaCols(cols){
+ return cols.map(([title,links])=>{
+  const items=links.length?links:categories.map(c=>[c,'#koleksi?category='+encodeURIComponent(c)]);
+  return`<div><h5>${esc(title)}</h5>${items.map(l=>`<a href="${l[1]}">${esc(l[0])}</a>`).join('')}</div>`}).join('');
+}
+let megaOpen=null;
+function openMega(key){
+ const d=megaData[key];if(!d)return;
+ const el=$('#megaMenu');
+ el.innerHTML=`<button class="mega-close" aria-label="Tutup menu">×</button>
+ <div class="mega-photo"><img src="${d.img}" alt=""><span>${esc(d.label)}</span></div>
+ <div class="mega-cols">${megaCols(d.cols)}</div>`;
+ el.classList.remove('hidden');megaOpen=key;
+ document.querySelectorAll('.nav-item[data-menu]').forEach(b=>b.classList.toggle('active',b.dataset.menu===key));
+ el.querySelector('.mega-close').onclick=closeMega;
+ el.querySelectorAll('a').forEach(a=>a.onclick=closeMega);
+}
+function closeMega(){const el=$('#megaMenu');if(el)el.classList.add('hidden');megaOpen=null;
+ document.querySelectorAll('.nav-item[data-menu]').forEach(b=>b.classList.remove('active'))}
+document.querySelectorAll('.nav-item[data-menu]').forEach(btn=>{
+ btn.addEventListener('mouseenter',()=>openMega(btn.dataset.menu));
+ btn.addEventListener('click',()=>{megaOpen===btn.dataset.menu?closeMega():openMega(btn.dataset.menu)});
+});
+headerEl.addEventListener('mouseleave',closeMega);
+function closeMobile(){$('#mobileDrawerWrap').classList.add('hidden')}
+$('#menuBtn').onclick=()=>$('#mobileDrawerWrap').classList.remove('hidden');
+document.querySelectorAll('#mobileDrawerWrap a').forEach(a=>a.addEventListener('click',closeMobile));
+
+function openSearch(){$('#searchOverlay').classList.remove('hidden');setTimeout(()=>$('#searchInput').focus(),50);runSearch('')}
+function closeSearch(){$('#searchOverlay').classList.add('hidden')}
+async function runSearch(q){
+ const box=$('#searchResults');
+ const query=q.trim().toLowerCase();
+ const list=products.filter(p=>!query||(p.name+' '+p.category+' '+(p.type==='ready'?'ready':'pre-order po')).toLowerCase().includes(query)).slice(0,6);
+ box.innerHTML=list.length?list.map(p=>`<div class="search-hit" data-search-hit="${p.id}">
+  <img loading="lazy" src="${esc(p.image||'/img/foto1.png')}" alt="${esc(p.name)}">
+  <b>${esc(p.name)}</b><span>${p.type==='ready'?'Ready':'Pre-Order'} · ${rp(p.price)}</span></div>`).join('')
+  :'<p class="muted" style="grid-column:1/-1;text-align:center">Tidak ditemukan. Coba kata kunci lain.</p>';
+ box.querySelectorAll('[data-search-hit]').forEach(el=>el.onclick=()=>{closeSearch();showDetail(el.dataset.searchHit)});
+}
+$('#searchBtn').onclick=openSearch;
+$('#searchClose').onclick=closeSearch;
+$('#searchInput').addEventListener('input',e=>runSearch(e.target.value));
+$('#searchInput').addEventListener('keydown',e=>{
+ if(e.key==='Enter'){const q=e.target.value.trim();closeSearch();
+  catalogState={q,type:'',category:'',sort:'',min:'',max:''};location.hash='#koleksi';route()}});
+document.querySelectorAll('[data-search-suggest]').forEach(b=>b.onclick=()=>{
+ $('#searchInput').value=b.dataset.searchSuggest;runSearch(b.dataset.searchSuggest)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSearch();closeMega();closeMobile();closeDrawer();closeModal();closeAccountMenu();closeLoginDrawer()}});
+
+$('#cartBtn').onclick=showCart;
+$('#wishBtn').onclick=()=>location.hash='#wishlist';
+$('#notifBtn').onclick=showNotifications;
+$('#accountBtn').onclick=e=>{e.stopPropagation();toggleAccountMenu()};
+document.addEventListener('click',e=>{if(!e.target.closest('#accountMenu'))closeAccountMenu()});
+$('#year').textContent=new Date().getFullYear();
+document.querySelectorAll('[data-close-auth]').forEach(el=>el.addEventListener('click',closeLoginDrawer));
+const goReg=$('#goRegister');if(goReg)goReg.addEventListener('click',closeLoginDrawer);
+const forgot=$('#forgotBtn');if(forgot)forgot.onclick=()=>$('#forgotNote').classList.toggle('hidden');
+wireEyeButtons(document);
+const loginFormEl=$('#loginForm');
+if(loginFormEl)loginFormEl.onsubmit=async e=>{
+ e.preventDefault();
+ const err=$('#loginError');
+ try{
+  user=(await api('/api/auth/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))})).user;
+  await loadBase();closeLoginDrawer();toast('Selamat datang, '+user.name);afterAuth('#home');
+ }catch(x){err.textContent=x.message;err.classList.remove('hidden')}};
+window.addEventListener('hashchange',route);
+loadBase().then(route).catch(e=>{app.innerHTML='<section class="page"><h1>Terjadi kesalahan</h1><p>'+esc(e.message)+'</p></section>'});
