@@ -1,0 +1,1 @@
+{"description":"Marketplace Meri Songket Ready & PO dengan DP bebas dan QRIS terpusat","engines":{"node":">=22"},"name":"meri-marketplace","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}
