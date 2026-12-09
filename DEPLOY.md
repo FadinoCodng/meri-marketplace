@@ -18,23 +18,32 @@ serverless; file statis di `public/` dilayani Vercel, sedangkan `/api/...` dan
    **Add New… → Project**, lalu impor repository `meri-marketplace`.
 3. Framework Preset biarkan **Other**. Build Command dan Output Directory
    biarkan kosong/default; jangan mengubah Root Directory.
-4. Di **Environment Variables**, tambahkan `ADMIN_INITIAL_PASSWORD` dengan
+4. Di **Environment Variables**, tambahkan `DATABASE_URL` berisi connection
+   string Postgres Neon (paket gratis), misalnya dari integrasi
+   **Storage → Neon** di Vercel atau dashboard neon.tech. Gunakan connection
+   string *pooled* (host mengandung `-pooler`) bila tersedia, lengkap dengan
+   `?sslmode=require`. Bila `DATABASE_URL` terisi, aplikasi memakai Postgres
+   permanen (skema dan seed dibuat otomatis saat pertama jalan); bila kosong,
+   aplikasi memakai SQLite lokal seperti di laptop/VPS.
+5. Di **Environment Variables**, tambahkan `ADMIN_INITIAL_PASSWORD` dengan
    password awal admin pilihan Anda (minimal 8 karakter, ada huruf besar,
    huruf kecil, angka, dan karakter spesial). Jangan memakai password yang
    sama dengan akun lain. Bila variabel ini tidak diisi, password awal acak
    hanya tampil sekali di log fungsi Vercel.
-5. Klik **Deploy**, tunggu sampai selesai, lalu buka alamat
+6. Klik **Deploy**, tunggu sampai selesai, lalu buka alamat
    `https://meri-marketplace.vercel.app` (atau nama yang diberikan Vercel).
-6. Masuk sebagai admin `admin@merisongket.local`, lalu segera ganti password.
+7. Masuk sebagai admin `admin@merisongket.local`, lalu segera ganti password.
 
 Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 
 ## Batasan demo Vercel (penting)
 
-- Di Vercel, database SQLite dan file unggahan memakai direktori sementara
-  `/tmp`. Data demo **tidak permanen**: akun, pesanan, bukti transfer, QRIS,
-  dan foto unggahan bisa hilang atau kembali ke seed awal saat instance
-  berganti, fungsi dingin (cold start) di instance baru, atau deploy ulang.
+- Bila `DATABASE_URL` (Postgres Neon) terisi, akun, pesanan, dan data
+  database lain **permanen** dan tidak hilang saat redeploy. File unggahan
+  (bukti transfer, QRIS, foto) di Vercel tetap memakai direktori sementara
+  `/tmp` sehingga masih bisa hilang saat instance berganti.
+- Tanpa `DATABASE_URL`, database SQLite di Vercel juga memakai `/tmp` dan
+  data demo tidak permanen seperti sebelumnya.
 - Karena itu Vercel Hobby ini hanya untuk **lihat-lihat/demo**, bukan untuk
   jualan asli dan bukan tempat menyimpan data customer.
 - Untuk jualan asli gunakan VPS/domain sendiri: aplikasi yang sama tetap
