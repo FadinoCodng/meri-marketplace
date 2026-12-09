@@ -361,7 +361,7 @@ const DUMMY_HASH=hashPassword(crypto.randomBytes(16).toString('hex'));
 const sessionHash=t=>crypto.createHash('sha256').update(String(t)).digest('hex');
 // Inisialisasi database + seed sekali; handler API menunggu promise ini.
 const initReady=(async()=>{
- await initDb();await seed();await seedShipping();
+ for(let attempt=1;;attempt++){try{await initDb();await seed();await seedShipping();break}catch(e){if(attempt>=3)throw e;await new Promise(r=>setTimeout(r,attempt*1000))}}
  if(!await setting('sessions_hashed')){
   for(const r of await qAll('SELECT token FROM sessions')){
    try{await qRun('UPDATE sessions SET token=? WHERE token=?',sessionHash(r.token),r.token)}catch{}}
