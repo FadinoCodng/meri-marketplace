@@ -453,10 +453,10 @@ async function api(req,res,pathname,query){
    return send(res,200,{products:await Promise.all(rows.map(async p=>await decorateProduct(p))),categories:cats});
   } 
   if((m=/^\/api\/products\/(\d+)$/.exec(pathname))&&method==='GET'){const p=await qGet('SELECT * FROM products WHERE id=? AND active=1',m[1]);if(!p)return err(res,404,'Produk tidak ditemukan');
-   p.reviews=await qAll(`SELECT r.id,r.rating,r.comment,r.created_at,r.admin_reply,r.admin_reply_at,r.image_path,u.name,
+   p.reviews=(await qAll(`SELECT r.id,r.rating,r.comment,r.created_at,r.admin_reply,r.admin_reply_at,r.image_path,u.name,
      oi.type item_type FROM reviews r JOIN users u ON u.id=r.user_id
      LEFT JOIN order_items oi ON oi.order_id=r.order_id AND oi.product_id=r.product_id
-     WHERE r.product_id=? AND r.hidden=0 ORDER BY r.id DESC LIMIT 50`,p.id)
+     WHERE r.product_id=? AND r.hidden=0 ORDER BY r.id DESC LIMIT 50`,p.id))
      .map(r=>({...r,name:maskName(r.name)}));
    const bd=await qAll('SELECT rating,COUNT(*) c FROM reviews WHERE product_id=? AND hidden=0 GROUP BY rating',p.id);
    p.rating_breakdown=[5,4,3,2,1].map(star=>({star,count:(bd.find(x=>x.rating===star)||{}).c||0}));
