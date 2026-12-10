@@ -999,3 +999,28 @@ img,video,iframe{max-width:100%}
  .tracking-event time{font-size:12px}
  .order-card .admin-actions .btn{min-height:46px}
 }
+
+/* ===== bahasa, google, lupa password, voucher selamat datang ===== */
+.lang-switch{display:inline-flex;align-items:center;gap:5px;font-size:11px;letter-spacing:.14em;color:var(--muted)}
+.lang-switch button{background:none;border:0;padding:4px 2px;cursor:pointer;color:var(--muted);letter-spacing:.14em;font-size:11px}
+.lang-switch button.active{color:var(--ink);font-weight:500;border-bottom:1px solid var(--ink)}
+.lang-switch button:hover{color:var(--gold)}
+.mobile-lang{display:flex;margin-top:26px;font-size:12px}
+.mobile-lang>span:first-child{letter-spacing:.24em;text-transform:uppercase;margin-right:8px}
+.auth-divider{display:flex;align-items:center;gap:16px;margin:28px 0;color:var(--muted);font-size:12px;letter-spacing:.2em;text-transform:uppercase}
+.auth-divider::before,.auth-divider::after{content:'';flex:1;border-top:1px solid var(--line)}
+.google-btn{background:#fff;color:var(--ink);border:1px solid #b9b4a8;gap:12px}
+.google-btn:hover{background:var(--cream)}
+.google-g{font-family:Arial,sans-serif;font-weight:700;font-size:19px;line-height:1;color:#4285f4}
+.forgot-form{border-top:1px solid var(--line);margin-top:34px;padding-top:30px}
+.forgot-form h3{font-size:21px;font-weight:300;margin:0}
+.forgot-form .auth-note a{text-decoration:underline;text-underline-offset:3px}
+.welcome-banner{background:#fff8df;border:1px solid #e3cf8d;padding:14px 18px;line-height:1.7;margin:0 0 22px}
+.welcome-banner b{letter-spacing:.08em}
+.welcome-banner-home{max-width:1280px;margin:34px auto 0;width:calc(100% - 10vw)}
+.welcome-banner a{text-decoration:underline;text-underline-offset:3px}
+.welcome-card .welcome-code{font-size:30px;letter-spacing:.14em;font-weight:500;margin:8px 0}
+.voucher-suggest{background:#fff8df;border:1px solid #e3cf8d;padding:14px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;line-height:1.7}
+.register-google{max-width:420px;margin:26px 0 6px}
+.auth-page-form{max-width:560px}
+@media(max-width:640px){.lang-switch{gap:2px}.lang-switch button{padding:4px 1px}.welcome-banner-home{width:calc(100% - 40px)}}

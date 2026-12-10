@@ -34,6 +34,7 @@
       <small>SONGKET · PANDAI SIKEK</small>
     </a>
     <div class="header-side right">
+      <div class="lang-switch" role="group" aria-label="Bahasa"><button type="button" data-lang="id">ID</button><span aria-hidden="true">/</span><button type="button" data-lang="en">EN</button></div>
       <button class="icon-btn" id="notifBtn" aria-label="Notifikasi">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15L6 16Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg>
         <span class="badge hidden" id="notifBadge"></span>
@@ -95,6 +96,7 @@
         <a class="mobile-tile" href="#penenun"><img src="/img/foto2.png" alt="Para Penenun"><span>Penenun</span></a>
       </div>
     </div>
+    <div class="lang-switch mobile-lang" role="group" aria-label="Bahasa"><span>Bahasa</span><button type="button" data-lang="id">ID</button><span aria-hidden="true">/</span><button type="button" data-lang="en">EN</button></div>
     <a class="mobile-concierge" href="https://wa.me/6282383367739" target="_blank" rel="noopener">Concierge WhatsApp</a>
   </aside>
 </div>
@@ -131,14 +133,24 @@
           <button type="button" class="eye-btn" data-eye aria-label="Lihat password">◉</button></span>
         </label>
         <button type="button" class="auth-forgot" id="forgotBtn">Lupa password?</button>
-        <p class="auth-note hidden" id="forgotNote">Untuk keamanan, reset password dibantu admin. Hubungi <a href="https://wa.me/6282383367739" target="_blank" rel="noopener">Concierge WhatsApp</a> dengan email akun Anda.</p>
         <p class="auth-error hidden" id="loginError"></p>
         <button class="auth-btn black" type="submit">Masuk</button>
       </form>
+      <form class="auth-form forgot-form hidden" id="forgotForm">
+        <h3>Lupa Password</h3>
+        <p class="auth-note">Masukkan email akun Anda. Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang password.</p>
+        <label>Email*<input class="auth-field" name="email" type="email" autocomplete="email" required></label>
+        <p class="auth-note hidden" id="forgotMsg" role="status"></p>
+        <p class="auth-note hidden" id="forgotFallback">Pengiriman email reset saat ini belum aktif, jadi tautan tidak dapat dikirim lewat email. <a href="https://wa.me/6282383367739?text=Halo%20Meri%20Songket%2C%20saya%20lupa%20password%20akun%20saya." target="_blank" rel="noopener">Hubungi Concierge WhatsApp</a> untuk dibantu mengatur ulang password akun Anda.</p>
+        <button class="auth-btn outline" type="submit" id="forgotSubmit">Kirim Tautan Reset</button>
+      </form>
+      <div class="auth-divider" aria-hidden="true"><span>atau</span></div>
+      <a class="auth-btn google-btn" href="/api/auth/google" data-google><span class="google-g" aria-hidden="true">G</span> Lanjutkan dengan Google</a>
     </section>
     <section class="auth-block auth-new">
       <h3>Saya belum punya akun</h3>
       <p>Nikmati pengalaman yang lebih personal dengan membuat akun Meri Songket: pesanan, wishlist, dan pelacakan PO dalam satu tempat.</p>
+      <p class="welcome-banner hidden" id="authWelcomeBanner"></p>
       <a class="auth-btn outline" href="#daftar" id="goRegister">Buat Akun Meri</a>
     </section>
   </aside>

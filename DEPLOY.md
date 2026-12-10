@@ -36,6 +36,19 @@ serverless; file statis di `public/` dilayani Vercel, sedangkan `/api/...` dan
 
 Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 
+## Environment variable tambahan (opsional)
+
+- **Lupa password via email:** `SMTP_HOST`, `SMTP_PORT` (465 implicit TLS
+  atau 587 STARTTLS), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Tanpa ini,
+  fitur lupa password menampilkan fallback hubungi Concierge WhatsApp.
+- **Login Google:** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` dari
+  Google Cloud Console, dengan redirect URI terdaftar
+  `https://meri-marketplace.vercel.app/api/auth/google/callback`
+  (sesuaikan domain). Tanpa ini, tombol Google menampilkan pesan belum aktif.
+- `APP_BASE_URL` (opsional): alamat publik aplikasi, misalnya
+  `https://meri-marketplace.vercel.app`, dipakai untuk tautan reset password
+  dan redirect URI Google. Bila kosong, alamat diambil dari request.
+
 ## Batasan demo Vercel (penting)
 
 - Bila `DATABASE_URL` (Postgres Neon) terisi, akun, pesanan, dan data

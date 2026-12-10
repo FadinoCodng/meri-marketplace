@@ -1,5 +1,5 @@
 'use strict';
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url'),net=require('net'),tls=require('tls');
 const ROOT=__dirname,PUBLIC=path.join(ROOT,'public');
 // Di Vercel filesystem proyek read-only: uploads memakai /tmp (tidak permanen).
 // Database permanen di Vercel memakai Postgres Neon lewat DATABASE_URL;
@@ -27,7 +27,7 @@ if(USE_PG){
  sqliteDb=new DatabaseSync(path.join(DATA,'meri-marketplace.db'));
 }
 const txStore=new AsyncLocalStorage();
-const NO_ID_TABLES=new Set(['sessions','settings','wishlist']);
+const NO_ID_TABLES=new Set(['sessions','settings','wishlist','password_resets']);
 function pgConvert(text){
  let t=text.replace(/INSERT OR IGNORE INTO/i,'INSERT INTO');
  const ignore=/INSERT OR IGNORE/i.test(text);
@@ -80,7 +80,7 @@ async function withTx(fn){
  }finally{client.release()}
 }
 const PG_DDL=[
-`CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'user',phone TEXT DEFAULT '',address TEXT DEFAULT '',created_at TEXT NOT NULL,title TEXT DEFAULT '',first_name TEXT DEFAULT '',last_name TEXT DEFAULT '',birth_date TEXT DEFAULT '',subscribe_info INTEGER NOT NULL DEFAULT 0,must_change_password INTEGER NOT NULL DEFAULT 0)`,
+`CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'user',phone TEXT DEFAULT '',address TEXT DEFAULT '',created_at TEXT NOT NULL,title TEXT DEFAULT '',first_name TEXT DEFAULT '',last_name TEXT DEFAULT '',birth_date TEXT DEFAULT '',subscribe_info INTEGER NOT NULL DEFAULT 0,must_change_password INTEGER NOT NULL DEFAULT 0,google_sub TEXT)`,
 `CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS products(id SERIAL PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,description TEXT DEFAULT '',price INTEGER NOT NULL,type TEXT NOT NULL CHECK(type IN('ready','po')),stock INTEGER NOT NULL DEFAULT 0,po_days INTEGER NOT NULL DEFAULT 0,image TEXT DEFAULT '',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,weight_grams INTEGER NOT NULL DEFAULT 500)`,
 `CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY,code TEXT UNIQUE NOT NULL,user_id INTEGER NOT NULL,status TEXT NOT NULL,ready_total INTEGER NOT NULL,po_total INTEGER NOT NULL,total INTEGER NOT NULL,dp_amount INTEGER NOT NULL,initial_due INTEGER NOT NULL,remaining INTEGER NOT NULL,initial_deadline TEXT,po_estimate_date TEXT,settlement_deadline TEXT,stock_reserved INTEGER NOT NULL DEFAULT 1,customer_name TEXT,customer_phone TEXT,customer_address TEXT,note TEXT DEFAULT '',history TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,shipping_service_id INTEGER,shipping_courier TEXT DEFAULT '',shipping_service TEXT DEFAULT '',shipping_zone TEXT DEFAULT '',shipping_cost INTEGER NOT NULL DEFAULT 0,shipping_eta_min INTEGER DEFAULT 0,shipping_eta_max INTEGER DEFAULT 0,discount_amount INTEGER NOT NULL DEFAULT 0,voucher_code TEXT DEFAULT '',grand_total INTEGER NOT NULL DEFAULT 0,ship_label TEXT DEFAULT '',ship_province TEXT DEFAULT '',ship_city TEXT DEFAULT '',ship_district TEXT DEFAULT '',ship_village TEXT DEFAULT '',ship_postal TEXT DEFAULT '',ship_detail TEXT DEFAULT '',ship_note TEXT DEFAULT '',tracking_number TEXT DEFAULT '',shipped_at TEXT,shipment_proof_path TEXT DEFAULT '',delivery_proof_path TEXT DEFAULT '',promo_released INTEGER NOT NULL DEFAULT 0)`,
@@ -95,10 +95,15 @@ const PG_DDL=[
 `CREATE TABLE IF NOT EXISTS reviews(id SERIAL PRIMARY KEY,order_id INTEGER NOT NULL,product_id INTEGER NOT NULL,user_id INTEGER NOT NULL,rating INTEGER NOT NULL,comment TEXT DEFAULT '',created_at TEXT NOT NULL,UNIQUE(order_id,product_id),admin_reply TEXT DEFAULT '',admin_reply_at TEXT,hidden INTEGER NOT NULL DEFAULT 0,image_path TEXT DEFAULT '')`,
 `CREATE TABLE IF NOT EXISTS voucher_redemptions(id SERIAL PRIMARY KEY,voucher_id INTEGER NOT NULL,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,released INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS flash_sales(id SERIAL PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
-`CREATE TABLE IF NOT EXISTS flash_sale_items(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,product_id INTEGER NOT NULL,flash_price INTEGER NOT NULL,quota INTEGER NOT NULL DEFAULT 0,sold INTEGER NOT NULL DEFAULT 0)`];
+`CREATE TABLE IF NOT EXISTS flash_sale_items(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,product_id INTEGER NOT NULL,flash_price INTEGER NOT NULL,quota INTEGER NOT NULL DEFAULT 0,sold INTEGER NOT NULL DEFAULT 0)`,
+`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS user_vouchers(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id))`];
 async function initDb(){
  if(USE_PG){
   for(const ddl of PG_DDL)await pgPool.query(ddl);
+  // Neon lama: kolom Google ditambahkan tanpa mengubah data yang sudah ada.
+  await pgPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT');
+  await pgPool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL AND google_sub<>''");
   await pgPool.query('UPDATE orders SET grand_total=total WHERE grand_total=0');
  }else{
   sqliteDb.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
@@ -143,6 +148,10 @@ async function initDb(){
   addCol('reviews','admin_reply_at','TEXT');
   addCol('reviews','hidden','INTEGER NOT NULL DEFAULT 0');
   addCol('reviews','image_path',"TEXT DEFAULT ''");
+  // --- Lupa password, voucher akun baru, login Google ---
+  addCol('users','google_sub',"TEXT DEFAULT ''");
+  sqliteDb.exec(`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS user_vouchers(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id));`);
  }
 }
 const ZONES=['sumatera_barat','sumatera','jawa','kalimantan_sulawesi','indonesia_timur'];
@@ -250,11 +259,69 @@ async function shippingOptions(province,weightGrams,poDays){
    estimate_from:new Date(base+svc.eta_min*864e5).toISOString(),estimate_to:new Date(base+svc.eta_max*864e5).toISOString()};
  });
 }
+
+// --- Voucher akun baru (welcome voucher) ---
+async function welcomeVoucherInfo(user){
+ const settingActive=await setting('welcome_voucher_active','0')==='1';
+ const code=(await setting('welcome_voucher_code','SELAMATDATANG10')||'SELAMATDATANG10').trim().toUpperCase();
+ const daysRaw=Number(await setting('welcome_voucher_days','30'));
+ const days=Number.isInteger(daysRaw)&&daysRaw>0?daysRaw:30;
+ const voucher=code?await qGet('SELECT * FROM vouchers WHERE code=?',code):null;
+ const voucherActive=!!(voucher&&voucher.active);
+ const active=settingActive&&voucherActive;
+ let claimed=false,used=false,ageOk=false;
+ if(user&&voucher){
+  claimed=!!await qGet('SELECT id FROM user_vouchers WHERE user_id=? AND voucher_id=?',user.id,voucher.id);
+  used=!!await qGet('SELECT id FROM voucher_redemptions WHERE user_id=? AND voucher_id=? AND released=0',user.id,voucher.id);
+ }
+ if(user){
+  const created=new Date(user.created_at).getTime();
+  ageOk=Number.isFinite(created)&&(Date.now()-created)<=days*864e5&&(Date.now()-created)>=-864e5;
+ }
+ const description=voucher?(voucher.description||''):'';
+ let terms='Voucher khusus akun baru, 1x per akun, diklaim maksimal '+days+' hari sejak pendaftaran.';
+ if(voucher&&voucher.min_spend>0)terms+=' Minimal belanja Rp'+Number(voucher.min_spend).toLocaleString('id-ID')+'.';
+ if(voucher&&voucher.per_user_limit>0)terms+=' Maksimal '+voucher.per_user_limit+'x penggunaan per customer.';
+ return{active,setting_active:settingActive,voucher_active:voucherActive,code,description,terms,
+  claimed,used,eligible:!!(user&&active&&ageOk&&!claimed&&!used),age_ok:ageOk,days,
+  voucher_id:voucher?voucher.id:null,voucher:voucher||null};
+}
+async function claimWelcomeVoucher(user,opts={}){
+ try{
+  if(!user)throw new Error('Silakan masuk terlebih dahulu');
+  const info=await welcomeVoucherInfo(user);
+  if(!info.setting_active)throw new Error('Voucher akun baru belum diaktifkan');
+  if(!info.voucher)throw new Error('Voucher akun baru tidak ditemukan');
+  if(!info.voucher_active)throw new Error('Voucher akun baru belum aktif');
+  if(info.claimed)throw new Error('Voucher akun baru sudah diklaim untuk akun ini');
+  if(info.used)throw new Error('Voucher akun baru sudah digunakan untuk akun ini');
+  if(!info.age_ok)throw new Error('Voucher akun baru hanya untuk akun berumur maksimal '+info.days+' hari');
+  try{
+   await qRun('INSERT INTO user_vouchers(user_id,voucher_id,claimed_at) VALUES(?,?,?)',user.id,info.voucher_id,now());
+  }catch(e){
+   if(await qGet('SELECT id FROM user_vouchers WHERE user_id=? AND voucher_id=?',user.id,info.voucher_id))
+    throw new Error('Voucher akun baru sudah diklaim untuk akun ini');
+   throw e;
+  }
+  await notify(user.id,'Voucher akun baru untuk Anda',
+   'Selamat datang di Meri Songket. Voucher '+info.code+' sudah masuk ke akun Anda dan dapat dipakai saat checkout sesuai syarat yang berlaku.','#akun');
+  return{claimed:true,code:info.code,welcome:await welcomeVoucherInfo(user)};
+ }catch(e){
+  if(opts.auto)return null;
+  throw e;
+ }
+}
 async function voucherDiscount(code,subtotal,shippingCost,opts={}){
  if(!code)return{discount:0,voucher:null};
  const fail=()=>{throw new Error('Kode kupon tidak dapat digunakan')};
  const v=await qGet('SELECT * FROM vouchers WHERE code=?',String(code).trim().toUpperCase());
  if(!v||!v.active)fail();
+ // Kode welcome hanya untuk akun yang benar-benar sudah mengklaimnya.
+ const welcomeCode=(await setting('welcome_voucher_code','SELAMATDATANG10')||'').trim().toUpperCase();
+ if(welcomeCode&&v.code===welcomeCode){
+  if(!opts.userId)fail();
+  if(!await qGet('SELECT id FROM user_vouchers WHERE user_id=? AND voucher_id=?',opts.userId,v.id))fail();
+ }
  const t=Date.now();
  if(v.starts_at&&new Date(v.starts_at).getTime()>t)fail();
  if(v.ends_at&&new Date(v.ends_at).getTime()<t)fail();
@@ -323,6 +390,9 @@ async function seed(){
  if(!await setting('initial_payment_hours'))await setSetting('initial_payment_hours','24');
  if(!await setting('settlement_grace_days'))await setSetting('settlement_grace_days','7');
  if(!await setting('qris_image'))await setSetting('qris_image','');
+ if(!await setting('welcome_voucher_active'))await setSetting('welcome_voucher_active','0');
+ if(!await setting('welcome_voucher_code'))await setSetting('welcome_voucher_code','SELAMATDATANG10');
+ if(!await setting('welcome_voucher_days'))await setSetting('welcome_voucher_days','30');
  if((await qGet('SELECT COUNT(*) c FROM products')).c===0){
   const items=[
    ['Motif Pucuk Rebung','Koleksi Klasik','Songket Pandai Sikek bermotif pucuk rebung. DATA CONTOH — ganti harga, stok, dan foto dengan data asli.',2850000,'ready',3,0,'/img/motif-pucuk-rebung.png'],
@@ -374,18 +444,151 @@ const SECURITY_HEADERS={
  'Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 function send(res,code,obj,headers={}){const b=JSON.stringify(obj);res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Content-Length':Buffer.byteLength(b),...SECURITY_HEADERS,...headers});res.end(b)}
 const rateBuckets=new Map();
-function rateLimit(req,res,bucket,limit,windowMs,keyExtra=''){
+function tryRateLimit(req,bucket,limit,windowMs,keyExtra=''){
  const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
  const key=bucket+':'+ip+':'+keyExtra;const t=Date.now();
  let arr=(rateBuckets.get(key)||[]).filter(x=>t-x<windowMs);
- if(arr.length>=limit){rateBuckets.set(key,arr);err(res,429,'Terlalu banyak percobaan. Coba lagi nanti.');return false}
+ if(arr.length>=limit){rateBuckets.set(key,arr);return false}
  arr.push(t);rateBuckets.set(key,arr);
  if(rateBuckets.size>5000){for(const[k,v]of rateBuckets)if(!v.length||t-v[v.length-1]>windowMs)rateBuckets.delete(k)}
+ return true;
+}
+function rateLimit(req,res,bucket,limit,windowMs,keyExtra=''){
+ if(!tryRateLimit(req,bucket,limit,windowMs,keyExtra)){err(res,429,'Terlalu banyak percobaan. Coba lagi nanti.');return false}
  return true;
 }
 function isHttps(req){return process.env.COOKIE_SECURE==='1'||String(req.headers['x-forwarded-proto']||'').split(',')[0].trim()==='https'}
 function sessionCookie(req,token,maxAge){return 'session='+token+'; HttpOnly; Path=/; SameSite=Lax; Max-Age='+maxAge+(isHttps(req)?'; Secure':'')}
 function err(res,code,msg){send(res,code,{error:msg})}
+function redirect(res,location,headers={}){
+ res.writeHead(302,{Location:location,'Cache-Control':'no-store',...SECURITY_HEADERS,...headers});
+ res.end();
+}
+function appBaseUrl(req){
+ const configured=String(process.env.APP_BASE_URL||'').trim().replace(/\/+$/,'');
+ if(configured){
+  try{const u=new URL(configured);if(u.protocol==='https:'||u.protocol==='http:')return configured}catch{}
+ }
+ const proto=isHttps(req)?'https':'http';
+ return proto+'://'+String(req.headers.host||'localhost');
+}
+function smtpConfig(){
+ const cfg={host:String(process.env.SMTP_HOST||'').trim(),
+  port:Number(process.env.SMTP_PORT||0),
+  user:String(process.env.SMTP_USER||''),
+  pass:String(process.env.SMTP_PASS||''),
+  from:String(process.env.SMTP_FROM||'').trim(),
+  secure:String(process.env.SMTP_SECURE||'').trim().toLowerCase()};
+ cfg.configured=!!(cfg.host&&Number.isInteger(cfg.port)&&cfg.port>0&&cfg.port<65536&&cfg.user&&cfg.pass&&cfg.from);
+ return cfg;
+}
+function smtpConfigured(){return smtpConfig().configured}
+function googleConfigured(){
+ return !!(String(process.env.GOOGLE_CLIENT_ID||'').trim()&&String(process.env.GOOGLE_CLIENT_SECRET||'').trim());
+}
+// SMTP murni node net/tls (tanpa dependensi): implicit TLS port 465,
+// STARTTLS port 587, plain hanya port lain (mis. tes lokal SMTP_SECURE=0).
+// SMTP_SECURE=1 memaksa implicit TLS di port selain 587.
+async function sendSmtpMail({to,subject,text}){
+ const cfg=smtpConfig();
+ if(!cfg.configured)throw new Error('SMTP belum dikonfigurasi');
+ const cleanHeader=v=>String(v||'').replace(/[\r\n]+/g,' ').trim();
+ const fromHeader=cleanHeader(cfg.from);
+ const fromMatch=/<([^<>\s]+@[^<>\s]+)>/.exec(fromHeader);
+ const fromAddr=fromMatch?fromMatch[1]:fromHeader;
+ const toAddr=cleanHeader(to);
+ if(!/^[^\s@<>]+@[^\s@<>]+$/.test(fromAddr)||!/^[^\s@<>]+@[^\s@<>]+$/.test(toAddr))
+  throw new Error('Alamat email pengirim/penerima tidak valid');
+ const implicitTls=cfg.port===465||((cfg.secure==='1'||cfg.secure==='true')&&cfg.port!==587);
+ const useStartTls=cfg.port===587;
+ let socket=null,buffer='',waiters=[];
+ const failAll=e=>{const w=waiters;waiters=[];for(const x of w)x.reject(e)};
+ function onData(chunk){
+  buffer+=chunk.toString('utf8');
+  // Balasan SMTP selesai bila ada baris "NNN " (spasi, bukan strip multiline).
+  let m;
+  while(waiters.length&&(m=/(?:^|\r\n)(\d{3}) ([^\r\n]*)\r\n/.exec(buffer))){
+   const end=m.index+m[0].length;
+   const raw=buffer.slice(0,end);buffer=buffer.slice(end);
+   const w=waiters.shift();w.resolve({code:Number(m[1]),text:raw});
+  }
+ }
+ function attach(sock){
+  socket=sock;buffer='';
+  sock.setEncoding('utf8');sock.setTimeout(15000);
+  sock.on('data',onData);
+  sock.on('timeout',()=>{sock.destroy(new Error('SMTP timeout'))});
+  sock.on('error',e=>failAll(e));
+  sock.on('close',()=>failAll(new Error('Koneksi SMTP tertutup')));
+ }
+ function readReply(){
+  return new Promise((resolve,reject)=>{
+   const w={resolve,reject};waiters.push(w);
+   // Data mungkin sudah tiba sebelum waiter terdaftar.
+   let m;
+   if((m=/(?:^|\r\n)(\d{3}) ([^\r\n]*)\r\n/.exec(buffer))){
+    const end=m.index+m[0].length;const raw=buffer.slice(0,end);buffer=buffer.slice(end);
+    waiters=waiters.filter(x=>x!==w);resolve({code:Number(m[1]),text:raw});
+   }
+  });
+ }
+ async function command(line,expected){
+  if(line!==null)socket.write(line+'\r\n');
+  const r=await readReply();
+  if(expected&&!expected.includes(r.code))throw new Error('SMTP menolak perintah ('+r.code+')');
+  return r;
+ }
+ try{
+  const initial=implicitTls
+   ?tls.connect({host:cfg.host,port:cfg.port,servername:cfg.host,rejectUnauthorized:true})
+   :net.connect({host:cfg.host,port:cfg.port});
+  attach(initial);
+  await new Promise((resolve,reject)=>{
+   const ev=implicitTls?'secureConnect':'connect';
+   initial.once(ev,resolve);initial.once('error',reject);
+  });
+  await command(null,[220]);
+  let ehlo=await command('EHLO merisongket.local',[250]);
+  if(useStartTls){
+   if(!/STARTTLS/i.test(ehlo.text))throw new Error('Server SMTP tidak menawarkan STARTTLS');
+   await command('STARTTLS',[220]);
+   const plain=socket;
+   plain.removeAllListeners('data');plain.removeAllListeners('error');
+   plain.removeAllListeners('close');plain.removeAllListeners('timeout');
+   const upgraded=tls.connect({socket:plain,servername:cfg.host,rejectUnauthorized:true});
+   attach(upgraded);
+   await new Promise((resolve,reject)=>{
+    upgraded.once('secureConnect',resolve);upgraded.once('error',reject);
+   });
+   ehlo=await command('EHLO merisongket.local',[250]);
+  }
+  if(cfg.user&&cfg.pass){
+   await command('AUTH LOGIN',[334]);
+   await command(Buffer.from(cfg.user,'utf8').toString('base64'),[334]);
+   await command(Buffer.from(cfg.pass,'utf8').toString('base64'),[235]);
+  }
+  await command('MAIL FROM:<'+fromAddr+'>',[250]);
+  await command('RCPT TO:<'+toAddr+'>',[250,251]);
+  await command('DATA',[354]);
+  const body=String(text||'').replace(/\r\n/g,'\n').replace(/\n/g,'\r\n')
+   .split('\r\n').map(l=>l.startsWith('.')?'.'+l:l).join('\r\n');
+  const message=[
+   'From: '+fromHeader,
+   'To: '+toAddr,
+   'Subject: '+cleanHeader(subject),
+   'Date: '+new Date().toUTCString(),
+   'Message-ID: <'+crypto.randomBytes(16).toString('hex')+'@merisongket.local>',
+   'MIME-Version: 1.0',
+   'Content-Type: text/plain; charset=utf-8',
+   'Content-Transfer-Encoding: 8bit',
+   '',body,'.',''].join('\r\n');
+  await command(message.replace(/\r\n$/,''),[250]);
+  try{await command('QUIT',[221])}catch{}
+ }finally{
+  if(socket)socket.destroy();
+ }
+}
+
 function readBody(req,limit=8*1024*1024){return new Promise((resolve,reject)=>{let chunks=[],size=0;req.on('data',c=>{size+=c.length;if(size>limit){reject(new Error('Ukuran data terlalu besar'));req.destroy()}else chunks.push(c)});req.on('end',()=>resolve(Buffer.concat(chunks)));req.on('error',reject)})}
 async function jsonBody(req){const ct=String(req.headers['content-type']||'');if(ct&&!ct.includes('application/json'))throw new Error('Format data tidak valid');
  const b=await readBody(req,1024*1024);if(!b.length)return{};try{return JSON.parse(b.toString('utf8'))}catch{throw new Error('Format data tidak valid')}}
@@ -413,8 +616,11 @@ async function api(req,res,pathname,query){
   if(user.must_change_password&&method!=='GET'){err(res,403,'Ganti password admin terlebih dahulu di menu Akun & Password');return false}return true};
  if(method!=='GET'&&req.headers.origin){try{const oh=new URL(req.headers.origin).host;if(oh!==req.headers.host)return err(res,403,'Permintaan ditolak')}catch{return err(res,403,'Permintaan ditolak')}}
  try{
-  if(pathname==='/api/settings'&&method==='GET')return send(res,200,{qris_image:await setting('qris_image'),initial_payment_hours:Number(await setting('initial_payment_hours','24')),settlement_grace_days:Number(await setting('settlement_grace_days','7')),
-   promo_banner:await setting('promo_banner_active')==='1'?{text:await setting('promo_banner_text'),link:await setting('promo_banner_link','#koleksi')}:null});
+  if(pathname==='/api/settings'&&method==='GET'){const welcome=await welcomeVoucherInfo(null);
+   return send(res,200,{qris_image:await setting('qris_image'),initial_payment_hours:Number(await setting('initial_payment_hours','24')),settlement_grace_days:Number(await setting('settlement_grace_days','7')),
+   promo_banner:await setting('promo_banner_active')==='1'?{text:await setting('promo_banner_text'),link:await setting('promo_banner_link','#koleksi')}:null,
+   google_enabled:googleConfigured(),email_reset_enabled:smtpConfigured(),
+   welcome_voucher:welcome.active?{active:true,code:welcome.code,description:welcome.description}:null});}
   if(pathname==='/api/promo'&&method==='GET'){
    const t=now();
    const sales=await Promise.all((await qAll('SELECT * FROM flash_sales WHERE active=1 AND ends_at>? ORDER BY starts_at',t)).map(async sale=>({
@@ -475,18 +681,144 @@ async function api(req,res,pathname,query){
    if(await qGet('SELECT id FROM users WHERE email=?',email))return err(res,409,'Pendaftaran tidak dapat diproses. Jika Anda sudah punya akun, silakan masuk.');
    const info=await prep('INSERT INTO users(name,email,password_hash,role,phone,address,title,first_name,last_name,birth_date,subscribe_info,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
     .run(name,email,hashPassword(password),'user',phone,clean(b.address,500),clean(b.title,20),first,last,birth,b.subscribe_info?1:0,now());
-   const u=await qGet('SELECT * FROM users WHERE id=?',info.lastInsertRowid);return await login(req,res,u)}
+   const u=await qGet('SELECT * FROM users WHERE id=?',info.lastInsertRowid);
+   await claimWelcomeVoucher(u,{auto:true});
+   return await login(req,res,u)}
   if(pathname==='/api/auth/login'&&method==='POST'){const b=await jsonBody(req);const email=clean(b.email,150).toLowerCase();
    if(!rateLimit(req,res,'login',10,15*6e4,email))return;
    const u=await qGet('SELECT * FROM users WHERE email=?',email);
    const pw=String(b.password||'');
    const ok=pw.length<=128&&verifyPassword(pw,u?u.password_hash:DUMMY_HASH);
    if(!u||!ok)return err(res,401,'Email atau password salah');return await login(req,res,u)}
-  async function login(req,res,u){const token=crypto.randomBytes(32).toString('hex');
+  async function createSessionCookie(req,u){const token=crypto.randomBytes(32).toString('hex');
    const days=u.role==='admin'?7:30;
    await qRun('INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,?)',sessionHash(token),u.id,addMs(now(),days*864e5));
-   return send(res,200,{user:publicUser(u)},{'Set-Cookie':sessionCookie(req,token,days*86400)})}
+   return sessionCookie(req,token,days*86400)}
+  async function login(req,res,u){
+   return send(res,200,{user:publicUser(u)},{'Set-Cookie':await createSessionCookie(req,u)})}
   if(pathname==='/api/auth/logout'&&method==='POST'){const t=parseCookies(req).session;if(t)await qRun('DELETE FROM sessions WHERE token=?',sessionHash(t));return send(res,200,{ok:true},{'Set-Cookie':sessionCookie(req,'',0)})}
+  if(pathname==='/api/auth/forgot-password'&&method==='POST'){
+   const b=await jsonBody(req);const email=clean(b.email,150).toLowerCase();
+   const emailConfigured=smtpConfigured();
+   const generic=()=>send(res,200,{ok:true,
+    message:'Jika email terdaftar, tautan untuk mengatur ulang password akan dikirim ke email tersebut.',
+    email_configured:emailConfigured});
+   // Rate limit diam-diam: respons tetap generik agar tidak membocorkan akun.
+   const allowed=tryRateLimit(req,'forgot-password',5,36e5,email)&&tryRateLimit(req,'forgot-password-ip',20,36e5);
+   if(!allowed||!emailConfigured||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return generic();
+   const u=await qGet('SELECT * FROM users WHERE email=?',email);
+   if(!u)return generic();
+   const token=crypto.randomBytes(32).toString('base64url');
+   const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+   await qRun('DELETE FROM password_resets WHERE user_id=? AND used_at IS NULL',u.id);
+   await qRun('INSERT INTO password_resets(token_hash,user_id,expires_at,used_at,created_at) VALUES(?,?,?,?,?)',
+    tokenHash,u.id,addMs(now(),36e5),null,now());
+   const link=appBaseUrl(req)+'/#reset-password?token='+encodeURIComponent(token);
+   try{
+    await sendSmtpMail({to:u.email,subject:'Atur ulang password Meri Songket',
+     text:'Halo '+String(u.name||'').replace(/[\r\n]+/g,' ')+',\n\n'+
+      'Kami menerima permintaan untuk mengatur ulang password akun Meri Songket Anda.\n'+
+      'Buka tautan berikut dalam 1 jam untuk membuat password baru:\n\n'+link+'\n\n'+
+      'Jika Anda tidak meminta ini, abaikan email ini. Password Anda tidak berubah.\n\n'+
+      'Meri Songket'});
+   }catch(e){
+    // Jangan pernah mencatat token/tautan; token yang gagal terkirim dibatalkan.
+    console.error('Pengiriman email reset password gagal');
+    try{await qRun('DELETE FROM password_resets WHERE token_hash=?',tokenHash)}catch{}
+   }
+   return generic();
+  }
+  if(pathname==='/api/auth/reset-password'&&method==='POST'){
+   const b=await jsonBody(req);const token=clean(b.token,200);
+   const genericError=()=>err(res,400,'Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru.');
+   if(!tryRateLimit(req,'reset-password',10,15*6e4))return genericError();
+   if(!token)return genericError();
+   const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+   const row=await qGet('SELECT * FROM password_resets WHERE token_hash=?',tokenHash);
+   if(!row||row.used_at||new Date(row.expires_at).getTime()<=Date.now())return genericError();
+   const u=await qGet('SELECT * FROM users WHERE id=?',row.user_id);
+   if(!u)return genericError();
+   const pwErr=passwordError(String(b.new_password||''),u.email);
+   if(pwErr)return err(res,400,pwErr);
+   await qRun('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?',
+    hashPassword(String(b.new_password)),u.id);
+   await qRun('UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL',now(),u.id);
+   await qRun('DELETE FROM sessions WHERE user_id=?',u.id);
+   return send(res,200,{ok:true,message:'Password berhasil diubah. Silakan masuk dengan password baru.'});
+  }
+  if(pathname==='/api/auth/google'&&method==='GET'){
+   if(!googleConfigured())return redirect(res,'/?google=unavailable#home');
+   const state=crypto.randomBytes(32).toString('base64url');
+   const params=new URLSearchParams({
+    client_id:String(process.env.GOOGLE_CLIENT_ID).trim(),
+    redirect_uri:appBaseUrl(req)+'/api/auth/google/callback',
+    response_type:'code',scope:'openid email profile',state});
+   const stateCookie='google_state='+state+'; HttpOnly; Path=/; SameSite=Lax; Max-Age=600'+(isHttps(req)?'; Secure':'');
+   return redirect(res,'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),
+    {'Set-Cookie':stateCookie});
+  }
+  if(pathname==='/api/auth/google/callback'&&method==='GET'){
+   const clearState='google_state=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0'+(isHttps(req)?'; Secure':'');
+   const failGoogle=()=>redirect(res,'/?google=error#home',{'Set-Cookie':clearState});
+   try{
+    if(!googleConfigured())return redirect(res,'/?google=unavailable#home',{'Set-Cookie':clearState});
+    const code=String(query.get('code')||''),state=String(query.get('state')||'');
+    const cookieState=String(parseCookies(req).google_state||'');
+    const stateOk=!!code&&!!state&&state.length===cookieState.length&&
+     crypto.timingSafeEqual(Buffer.from(state),Buffer.from(cookieState));
+    if(!stateOk||query.get('error'))return failGoogle();
+    const tokenRes=await fetch('https://oauth2.googleapis.com/token',{
+     method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},
+     body:new URLSearchParams({client_id:String(process.env.GOOGLE_CLIENT_ID).trim(),
+      client_secret:String(process.env.GOOGLE_CLIENT_SECRET).trim(),code,
+      grant_type:'authorization_code',
+      redirect_uri:appBaseUrl(req)+'/api/auth/google/callback'}),
+     signal:AbortSignal.timeout(10000)});
+    if(!tokenRes.ok)return failGoogle();
+    const tokenJson=await tokenRes.json();
+    if(!tokenJson.access_token)return failGoogle();
+    const infoRes=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{
+     headers:{Authorization:'Bearer '+tokenJson.access_token},
+     signal:AbortSignal.timeout(10000)});
+    if(!infoRes.ok)return failGoogle();
+    const profile=await infoRes.json();
+    const sub=clean(profile.sub,200),email=clean(profile.email,150).toLowerCase();
+    const verified=profile.email_verified===true||profile.email_verified==='true';
+    if(!sub||!verified||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return failGoogle();
+    let u=await qGet('SELECT * FROM users WHERE google_sub=?',sub);
+    let isNew=false;
+    if(!u){
+     u=await qGet('SELECT * FROM users WHERE email=?',email);
+     if(u){
+      if(u.google_sub&&u.google_sub!==sub)return failGoogle();
+      await qRun('UPDATE users SET google_sub=? WHERE id=?',sub,u.id);
+      u=await qGet('SELECT * FROM users WHERE id=?',u.id);
+     }else{
+      const first=clean(profile.given_name,60),last=clean(profile.family_name,60);
+      const name=clean(profile.name,100)||clean((first+' '+last).trim(),100)||email.split('@')[0];
+      const info=await prep('INSERT INTO users(name,email,password_hash,role,first_name,last_name,google_sub,created_at) VALUES(?,?,?,?,?,?,?,?)')
+       .run(name,email,hashPassword(crypto.randomBytes(32).toString('hex')),'user',first,last,sub,now());
+      u=await qGet('SELECT * FROM users WHERE id=?',info.lastInsertRowid);
+      isNew=true;
+     }
+    }
+    if(isNew)await claimWelcomeVoucher(u,{auto:true});
+    return redirect(res,'/#akun',{'Set-Cookie':[await createSessionCookie(req,u),clearState]});
+   }catch(e){
+    return failGoogle();
+   }
+  }
+  if(pathname==='/api/me/welcome-voucher'&&method==='GET'){if(!needUser())return;
+   const w=await welcomeVoucherInfo(user);
+   return send(res,200,{welcome:{active:w.active,code:w.code,description:w.description,
+    terms:w.terms,claimed:w.claimed,used:w.used,eligible:w.eligible}})}
+  if(pathname==='/api/me/welcome-voucher/claim'&&method==='POST'){if(!needUser())return;
+   try{
+    await claimWelcomeVoucher(user);
+    const w=await welcomeVoucherInfo(user);
+    return send(res,200,{ok:true,welcome:{active:w.active,code:w.code,description:w.description,
+     terms:w.terms,claimed:w.claimed,used:w.used,eligible:w.eligible}});
+   }catch(e){return err(res,400,String(e.message||'Voucher akun baru tidak dapat diklaim'))}}
   if(pathname==='/api/me'&&method==='GET')return send(res,200,{user:publicUser(user)});
   if(pathname==='/api/me'&&method==='PUT'){if(!needUser())return;const b=await jsonBody(req);const first=b.first_name!==undefined?clean(b.first_name,60):(user.first_name||''),last=b.last_name!==undefined?clean(b.last_name,60):(user.last_name||'');
    const fullName=clean(b.name,100)||clean((first+' '+last).trim(),100)||user.name;
@@ -781,6 +1113,28 @@ async function api(req,res,pathname,query){
      .run(clean(b.courier,80)||svc.courier,clean(b.service_name,80)||svc.service_name,clean(b.tier,30)||svc.tier,JSON.stringify(rates),int(b.eta_min,0),int(b.eta_max,0),b.active===false?0:1,svc.id);
     return send(res,200,{ok:true})}
    if((m=/^\/api\/admin\/shipping\/(\d+)$/.exec(pathname))&&method==='DELETE'){await qRun('UPDATE shipping_services SET active=0 WHERE id=?',m[1]);return send(res,200,{ok:true})}
+   if(pathname==='/api/admin/welcome-voucher'&&method==='GET'){
+    const w=await welcomeVoucherInfo(null);
+    const payload={active:w.setting_active,code:w.code,days:w.days,
+     voucher_active:w.voucher_active,description:w.description,terms:w.terms};
+    return send(res,200,{welcome:payload,...payload});}
+   if(pathname==='/api/admin/welcome-voucher'&&method==='PUT'){
+    const b=await jsonBody(req);
+    const active=b.active===true||b.active===1||b.active==='1'||b.active==='true';
+    const code=clean(b.code,40).toUpperCase().replace(/\s+/g,'');
+    if(!code)return err(res,400,'Kode voucher akun baru wajib diisi');
+    const days=int(b.days,1);
+    if(days>365)return err(res,400,'Batas umur akun maksimal 365 hari');
+    const voucher=await qGet('SELECT * FROM vouchers WHERE code=?',code);
+    if(active&&!voucher)return err(res,400,'Voucher '+code+' tidak ditemukan. Buat voucher tersebut terlebih dahulu.');
+    // Sengaja TIDAK mengaktifkan voucher: admin mengatur status voucher secara terpisah.
+    await setSetting('welcome_voucher_active',active?'1':'0');
+    await setSetting('welcome_voucher_code',code);
+    await setSetting('welcome_voucher_days',String(days));
+    const w=await welcomeVoucherInfo(null);
+    const payload={active:w.setting_active,code:w.code,days:w.days,
+     voucher_active:w.voucher_active,description:w.description,terms:w.terms};
+    return send(res,200,{ok:true,welcome:payload,...payload});}
    if(pathname==='/api/admin/vouchers'&&method==='GET')return send(res,200,{vouchers:await qAll('SELECT * FROM vouchers ORDER BY id DESC')});
    if(pathname==='/api/admin/vouchers'&&method==='POST'){const b=await jsonBody(req);const code=clean(b.code,40).toUpperCase().replace(/\s+/g,'');
     if(!code||!['percent','nominal','free_shipping'].includes(b.type))return err(res,400,'Kode dan jenis voucher wajib valid');
