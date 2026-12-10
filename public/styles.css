@@ -1026,3 +1026,10 @@ img,video,iframe{max-width:100%}
 .register-google{max-width:420px;margin:26px 0 6px}
 .auth-page-form{max-width:560px}
 @media(max-width:640px){.lang-switch{gap:2px}.lang-switch button{padding:4px 1px}.welcome-banner-home{width:calc(100% - 40px)}}
+
+.midtrans-box{border:1px solid var(--line);padding:20px;margin-bottom:8px;background:#fff}
+.midtrans-methods{display:flex;gap:22px;flex-wrap:wrap;margin:14px 0}
+.midtrans-methods label{display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.midtrans-attempt{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.va-number{font-size:26px;letter-spacing:.12em;font-weight:600;margin:4px 0 10px;word-break:break-all}
+.va-number-small{font-size:13px;letter-spacing:0}

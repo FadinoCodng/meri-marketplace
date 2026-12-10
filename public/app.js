@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.querySelector(s),app=$('#app');
-let user=null,products=[],categories=[],settings={qris_image:'',initial_payment_hours:24,settlement_grace_days:7,google_enabled:false,email_reset_enabled:false,welcome_voucher:null},settingsLoaded=false,wishlistIds=new Set();
+let user=null,products=[],categories=[],settings={qris_image:'',initial_payment_hours:24,settlement_grace_days:7,google_enabled:false,email_reset_enabled:false,midtrans_enabled:false,welcome_voucher:null},settingsLoaded=false,wishlistIds=new Set();
 let promo={banner:null,flash_sales:[],has_free_shipping_coupon:false,has_active_coupon:false};
 let cart=[];try{cart=JSON.parse(localStorage.getItem('meri_cart')||'[]').map(i=>({selected:true,...i}))}catch{cart=[]}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,6 +14,7 @@ const I18N_DICT={"Songket asli Nagari Pandai Sikek": "Authentic songket from Nag
 Object.assign(I18N_DICT,{"Alamat": "Address", "Harga": "Price", "Nama": "Name", "Pilih": "Select", "hari": "days", "Informasi produk": "Product information", "Konfirmasi Password Baru*": "Confirm New Password*", "Password Baru*": "New Password*", "Meri Songket | Pembuatan Akun": "Meri Songket | Account Creation", "Belum Dibalas": "Not Replied Yet", "Belum dibalas": "Not replied yet", "Sudah dibalas": "Replied", "Belum ada sesi flash sale.": "No flash sale sessions yet.", "Belum ada ulasan customer. Ulasan muncul setelah customer menyelesaikan pesanan dan memberi penilaian.": "No customer reviews yet. Reviews appear after customers complete orders and leave ratings.", "Berat Produk (gram)* — untuk hitung ongkir": "Product Weight (grams)* — for shipping calculation", "Buat Flash Sale": "Create Flash Sale", "Cari nama atau email pengguna": "Search user name or email", "Cari produk, customer, atau isi ulasan": "Search product, customer, or review text", "Customer tidak menulis komentar.": "The customer did not write a comment.", "Dari pesanan customer yang selesai": "From completed customer orders", "Estimasi Maks (hari)": "Max Estimate (days)", "Estimasi Min (hari)": "Min Estimate (days)", "Estimasi PO (hari)": "Pre-Order Estimate (days)", "Estimasi Tiba (hari)": "Arrival Estimate (days)", "Hapus Balasan": "Delete Reply", "Harga (Rp)*": "Price (Rp)*", "Harga Flash (Rp)*": "Flash Price (Rp)*", "Harga flash dihitung server saat checkout selama sesi berjalan dan kuota tersisa. Setelah sesi berakhir atau kuota habis, harga kembali normal otomatis.": "Flash prices are calculated by the server at checkout while the session runs and quota remains. After the session ends or quota runs out, prices return to normal automatically.", "Isi data produk Ready atau Pre-Order. Untuk mengubah produk yang sudah ada, klik tombol Edit pada tabel di bawah.": "Enter Ready or Pre-Order product details. To change an existing product, click Edit in the table below.", "Kosong = tidak tersedia": "Empty = not available", "Lihat Produk": "View Product", "Mis. Koleksi Klasik": "E.g. Classic Collection", "Nama Ekspedisi*": "Courier Name*", "Nama Layanan*": "Service Name*", "Nama Produk*": "Product Name*", "Nama Sesi*": "Session Name*", "Produk bertanda CONTOH adalah data sementara, ganti dengan produk asli.": "Products marked SAMPLE are temporary data; replace them with real products.", "Ready — stok siap kirim": "Ready — stock ready to ship", "Pre-Order — ditenun khusus": "Pre-Order — woven especially for you", "Screenshot Paket Sudah Diterima Customer": "Screenshot of Package Received by Customer", "Semua ulasan": "All reviews", "Simpan Banner": "Save Banner", "Simpan Produk": "Save Product", "Simpan Tarif": "Save Rates", "Stok / Kuota PO*": "Stock / Pre-Order Quota*", "Stok/Kuota": "Stock/Quota", "Tambah Layanan": "Add Service", "Tambah Layanan Ekspedisi": "Add Courier Service", "Tambah Produk": "Add Product", "Tidak ada pengguna yang cocok.": "No matching users.", "Tidak ada ulasan yang cocok.": "No matching reviews.", "Tidak tampil di halaman produk": "Not shown on the product page", "Tulis balasan resmi toko untuk ulasan ini...": "Write the store's official reply to this review...", "Unggah screenshot aplikasi ekspedisi untuk memastikan paket sudah diterima ekspedisi / sudah diterima customer. Gambar tampil di lacak pesanan customer.": "Upload a courier app screenshot to confirm the package was received by the courier / received by the customer. The image appears in the customer's order tracking.", "Balasan dihapus": "Reply deleted", "Banner promo disimpan": "Promo banner saved", "Flash sale aktif": "Flash sale active", "Flash sale dibuat": "Flash sale created", "Layanan ekspedisi ditambahkan": "Courier service added", "Produk dinonaktifkan": "Product deactivated", "Produk disimpan": "Product saved", "Screenshot bukti pengiriman tersimpan": "Shipping proof screenshot saved", "Status tampil ulasan diperbarui": "Review visibility updated", "Tarif disimpan": "Rates saved", "Hapus balasan admin untuk ulasan ini?": "Delete the admin reply for this review?", "Nonaktifkan layanan ini?": "Deactivate this service?", "Nonaktifkan produk ini dari toko?": "Deactivate this product from the store?", "Ekspedisi & Ongkir": "Couriers & Shipping", "Promo & Flash Sale": "Promotions & Flash Sale", "Ulasan Customer": "Customer Reviews", "Pengaturan QRIS & Batas Waktu": "QRIS & Time Limit Settings", "Kupon & Voucher": "Coupons & Vouchers", "Gambaran toko hari ini: omzet, pesanan, dan PO yang mendekati batas pelunasan.": "Today's store overview: revenue, orders, and pre-orders nearing settlement deadlines.", "Semua pesanan customer. Buka detail atau majukan status pesanan dari sini.": "All customer orders. Open details or advance order status from here.", "Bukti transfer yang menunggu pemeriksaan. Setujui atau tolak dengan alasan.": "Transfer proofs awaiting review. Approve or reject with a reason.", "Tambah, ubah, dan nonaktifkan produk Ready maupun Pre-Order.": "Add, edit, and deactivate Ready and Pre-Order products.", "Daftar customer yang terdaftar di marketplace.": "Customers registered on the marketplace.", "Layanan ekspedisi dan tarif ongkir per kg per zona tujuan. Tarif awal adalah estimasi, sesuaikan dengan tarif sebenarnya.": "Courier services and shipping rates per kg by destination zone. Initial rates are estimates; adjust them to actual rates.", "Kode kupon diskon dan gratis ongkir. Kupon bertanda CONTOH masih nonaktif sampai Anda mengaktifkannya.": "Discount and free-shipping coupon codes. Coupons marked SAMPLE stay inactive until you activate them.", "Banner pengumuman promo dan sesi flash sale dengan harga coret, kuota, dan hitung mundur.": "Promo announcement banner and flash sale sessions with strikethrough prices, quotas, and countdowns.", "Penilaian dari pesanan selesai. Balas ulasan, ubah atau hapus balasan, dan sembunyikan ulasan yang tidak pantas.": "Ratings from completed orders. Reply to reviews, edit or delete replies, and hide inappropriate reviews.", "QRIS terpusat dan aturan batas pembayaran toko.": "Central QRIS and store payment deadline rules.", "Kabar terbaru untuk admin: pesanan dan bukti pembayaran masuk.": "Latest news for the admin: incoming orders and payment proofs."});
 Object.assign(I18N_DICT,{"Batalkan kupon":"Remove coupon","Kupon dibatalkan. Total kembali seperti semula.":"Coupon removed. The total is back to normal.","Masukkan kode voucher dulu.":"Enter a voucher code first.","Kode kupon tidak ditemukan":"Coupon code not found","Kupon ini belum aktif":"This coupon is not active yet","Masuk untuk memakai voucher akun baru":"Sign in to use the new-account voucher","Voucher akun baru belum diklaim. Klaim dulu di Akun Saya":"The new-account voucher has not been claimed yet. Claim it first in My Account","Kupon ini belum berlaku":"This coupon is not valid yet","Kupon ini sudah kedaluwarsa":"This coupon has expired","Kuota kupon ini sudah habis":"This coupon quota is used up","Kupon ini sudah pernah Anda gunakan":"You have already used this coupon","Kupon ini khusus produk Pre-Order":"This coupon is for Pre-Order products only","Kupon ini khusus produk Ready":"This coupon is for Ready products only","Kupon ini tidak memberi diskon untuk pesanan ini":"This coupon gives no discount for this order"});
 Object.assign(I18N_DICT,{". DP bebas Anda tentukan, sisanya dilunasi paling lambat": ". Set your deposit freely; settle the rest by", "Mis. Flash Sale hari ini — stok terbatas": "E.g. Flash Sale today — limited stock", "Sesi bertanda CONTOH masih nonaktif/terjadwal. Periksa harga dan waktunya, lalu aktifkan bila sudah sesuai.": "Sessions marked SAMPLE are still inactive/scheduled. Check their prices and times, then activate them when ready.", "DP PO: bebas ditentukan customer.": "Pre-Order deposit: set freely by the customer."});
+Object.assign(I18N_DICT,{"Pembayaran Midtrans":"Midtrans Payment","QRIS Manual (Cadangan)":"Manual QRIS (Fallback)","Pilihan cadangan: bayar ke QRIS toko lalu unggah bukti transfer untuk diverifikasi admin.":"Fallback option: pay the store QRIS, then upload your transfer proof for admin verification.","Nominal sudah terisi otomatis sesuai tagihan. Status pesanan berubah setelah pembayaran terkonfirmasi.":"The amount is filled in automatically from your bill. Your order status updates once payment is confirmed.","Pilih Bank":"Select Bank","Buat Tagihan Midtrans":"Create Midtrans Bill","Tagihan Midtrans dibuat":"Midtrans bill created","Nomor Virtual Account":"Virtual Account Number","Salin Nomor VA":"Copy VA Number","Pindai QRIS ini dengan aplikasi pembayaran Anda.":"Scan this QRIS with your payment app.","Kode QRIS":"QRIS Code","Salin Kode QRIS":"Copy QRIS Code","Cek Status Pembayaran":"Check Payment Status","Menunggu pembayaran":"Awaiting payment","Sudah dibayar":"Paid","Kedaluwarsa":"Expired","Gagal":"Failed","Dikembalikan":"Refunded","Pembayaran terkonfirmasi":"Payment confirmed","Pembayaran belum diterima":"Payment not received yet","Tersalin":"Copied","Nominal:":"Amount:","Bayar sebelum":"Pay before","Nominal yang dibayar:":"Amount to pay:"});
 const I18N_PATTERNS=[
  [/^Stok tersedia (\d+)$/,'Stock available: $1'],
  [/^Stok (\d+)$/,'Stock: $1'],
@@ -1321,6 +1322,38 @@ function renderTracking(o){
   if(!confirm('Tandai pesanan sudah diterima dan selesai?'))return;
   try{await api('/api/orders/'+o.id+'/complete',{method:'POST',body:'{}'});toast('Pesanan selesai. Terima kasih!');closeModal();route()}catch(x){toast(x.message)}};
 }
+
+function midtransAttemptHtml(a){
+ if(!a)return'';
+ const statusText={pending:'Menunggu pembayaran',paid:'Sudah dibayar',expired:'Kedaluwarsa',failed:'Gagal',refunded:'Dikembalikan'}[a.status]||a.status;
+ return `<div class="midtrans-attempt">
+  <p><b>${a.method==='qris'?'QRIS Midtrans':'Virtual Account '+esc((a.bank||'').toUpperCase())}</b> · <span class="status ${a.status==='paid'?'ok':a.status==='pending'?'wait':'bad'}">${statusText}</span></p>
+  ${a.method==='va'&&a.va_number?`<p class="muted">Nomor Virtual Account</p><p class="va-number">${esc(a.va_number)}</p><button type="button" class="btn outline small" data-copy="${esc(a.va_number)}">Salin Nomor VA</button>`:''}
+  ${a.method==='qris'&&a.qr_url?`<img class="qris" src="${esc(a.qr_url)}" alt="QRIS Midtrans"><p class="muted">Pindai QRIS ini dengan aplikasi pembayaran Anda.</p>`:''}
+  ${a.method==='qris'&&!a.qr_url&&a.qr_string?`<p class="muted">Kode QRIS</p><p class="va-number va-number-small">${esc(a.qr_string)}</p><button type="button" class="btn outline small" data-copy="${esc(a.qr_string)}">Salin Kode QRIS</button>`:''}
+  <p>Nominal: <b>${rp(a.amount)}</b>${a.expiry_time?'<br><span class="muted">Bayar sebelum '+fmtDate(a.expiry_time)+' ('+countdown(a.expiry_time)+')</span>':''}</p>
+  ${a.status==='pending'?`<button type="button" class="btn outline small" data-midtrans-check="${a.id}">Cek Status Pembayaran</button>`:''}
+ </div>`;
+}
+function midtransPanel(o,stage,amount){
+ const existing=(o.payment_attempts||[]).find(a=>a.stage===stage&&a.status==='pending');
+ return `<h3 style="margin-top:26px">Pembayaran Midtrans</h3>
+ <div class="midtrans-box" id="midtransBox">
+  <p class="muted">Nominal sudah terisi otomatis sesuai tagihan. Status pesanan berubah setelah pembayaran terkonfirmasi.</p>
+  <div class="midtrans-methods">
+   <label><input type="radio" name="midtransMethod" value="va" checked> Virtual Account</label>
+   <label><input type="radio" name="midtransMethod" value="qris"> QRIS</label>
+  </div>
+  <label id="midtransBankWrap">Pilih Bank
+   <select class="field" id="midtransBank">
+    <option value="bca">BCA</option><option value="bni">BNI</option><option value="bri">BRI</option>
+    <option value="permata">Permata</option><option value="mandiri">Mandiri</option>
+   </select></label>
+  <p>Nominal yang dibayar: <b>${rp(amount)}</b></p>
+  <button type="button" class="btn gold" id="midtransChargeBtn">Buat Tagihan Midtrans</button>
+  <div id="midtransResult">${existing?midtransAttemptHtml(existing):''}</div>
+ </div>`;
+}
 async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+id);
  if(trackOnly){renderTracking(o);return}
  const pending=pendingPayment(o);
@@ -1372,7 +1405,9 @@ async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+
   ${o.settlement_deadline?'Batas pelunasan: '+fmtDay(o.settlement_deadline)+' ('+countdown(o.settlement_deadline)+')':''}</p>
   <button class="btn outline small" id="invoiceBtn">Cetak Invoice</button>
   ${canInitial&&!isAdmin?'<button class="btn outline small" id="cancelOrder">Batalkan Pesanan</button>':''}
-  ${!isAdmin&&(canInitial||canSettle)?`<h3 style="margin-top:26px">Pembayaran QRIS Terpusat</h3>
+  ${!isAdmin&&(canInitial||canSettle)&&settings.midtrans_enabled?midtransPanel(o,canInitial?'initial':'settlement',canInitial?o.initial_due:o.remaining):''}
+  ${!isAdmin&&(canInitial||canSettle)?`<h3 style="margin-top:26px">${settings.midtrans_enabled?'QRIS Manual (Cadangan)':'Pembayaran QRIS Terpusat'}</h3>
+  ${settings.midtrans_enabled?'<p class="muted">Pilihan cadangan: bayar ke QRIS toko lalu unggah bukti transfer untuk diverifikasi admin.</p>':''}
   ${settings.qris_image?`<img class="qris" src="${esc(settings.qris_image)}" alt="QRIS Meri Songket">`:'<div class="alert danger">QRIS belum diunggah admin. Hubungi admin sebelum membayar.</div>'}`:''}
   ${!isAdmin&&pending?`<h3 style="margin-top:26px">Pembayaran</h3><div class="alert"><b>Bukti ${pending.kind==='settlement'?'pelunasan':'pembayaran'} sudah diterima</b> dan sedang menunggu verifikasi admin. Anda tidak perlu membayar atau mengunggah ulang. Bila bukti ditolak, Anda dapat mengunggah bukti baru dari halaman ini.</div>`:''}
   ${!isAdmin&&(canInitial||canSettle)?`
@@ -1388,10 +1423,31 @@ async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+
   <form class="form" id="proofReceived" style="margin-top:16px"><label>Screenshot Paket Sudah Diterima Customer<input class="field" type="file" name="proof" accept="image/png,image/jpeg,image/webp" required${dis}></label>
   <button class="btn gold small"${dis}>Unggah &amp; Tandai Selesai</button></form>`})():''}
   <h3 style="margin-top:26px">Riwayat Pembayaran</h3>
-  ${o.payments.length?o.payments.map(p=>`<p>${p.kind==='initial'?'Pembayaran awal':'Pelunasan'} · ${rp(p.amount)} · <span class="status ${p.status==='verified'?'ok':p.status==='rejected'?'bad':''}">${p.status==='pending'?'Menunggu verifikasi':p.status==='verified'?'Terverifikasi':'Ditolak'}</span><br><a href="${esc(p.proof_path)}" target="_blank" rel="noopener">Lihat bukti</a>${p.note?' · '+esc(p.note):''}</p>`).join(''):'<p class="muted">Belum ada bukti pembayaran.</p>'}
+  ${o.payments.length?o.payments.map(p=>`<p>${p.kind==='initial'?'Pembayaran awal':'Pelunasan'} · ${rp(p.amount)} · <span class="status ${p.status==='verified'?'ok':p.status==='rejected'?'bad':''}">${p.status==='pending'?'Menunggu verifikasi':p.status==='verified'?'Terverifikasi':'Ditolak'}</span>${p.proof_path?'<br><a href="'+esc(p.proof_path)+'" target="_blank" rel="noopener">Lihat bukti</a>':''}${p.note?' · '+esc(p.note):''}</p>`).join(''):'<p class="muted">Belum ada bukti pembayaran.</p>'}
  </div></div>
  <h3>Riwayat Status</h3><div class="timeline">${o.history.map(h=>`<div><b>${esc(h.event)}</b><br><small>${fmtDate(h.at)}</small></div>`).join('')}</div>`);
  const upload=async(form,kind)=>{const fd=new FormData(form);fd.append('kind',kind);await api('/api/orders/'+o.id+'/payments',{method:'POST',body:fd});toast('Bukti berhasil diunggah');closeModal();route();loadNotifBadge()};
+ if(!isAdmin&&(canInitial||canSettle)&&settings.midtrans_enabled){
+  const stage=canInitial?'initial':'settlement';
+  const bankWrap=$('#midtransBankWrap');
+  document.querySelectorAll('input[name="midtransMethod"]').forEach(r=>r.onchange=()=>{
+   if(r.checked&&bankWrap)bankWrap.style.display=r.value==='va'?'':'none';});
+  const wireAttemptButtons=()=>{
+   document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{
+    try{await navigator.clipboard.writeText(b.dataset.copy);toast('Tersalin')}catch{toast(b.dataset.copy)}});
+   document.querySelectorAll('[data-midtrans-check]').forEach(b=>b.onclick=async()=>{
+    try{const d=await api('/api/orders/'+o.id+'/midtrans/check',{method:'POST',body:JSON.stringify({attempt_id:Number(b.dataset.midtransCheck)})});
+     if(d.attempt&&d.attempt.status==='paid'){toast('Pembayaran terkonfirmasi');showOrder(o.id);loadNotifBadge()}
+     else{toast('Pembayaran belum diterima');$('#midtransResult').innerHTML=midtransAttemptHtml(d.attempt);wireAttemptButtons()}}
+    catch(x){toast(x.message)}});};
+  wireAttemptButtons();
+  $('#midtransChargeBtn').onclick=async()=>{
+   const method=document.querySelector('input[name="midtransMethod"]:checked').value;
+   try{const d=await api('/api/orders/'+o.id+'/midtrans/charge',{method:'POST',
+     body:JSON.stringify({stage,method,bank:$('#midtransBank').value})});
+    $('#midtransResult').innerHTML=midtransAttemptHtml(d.attempt);wireAttemptButtons();
+    toast('Tagihan Midtrans dibuat')}catch(x){toast(x.message)}};
+ }
  if(canInitial&&!isAdmin)$('#payInitial').onsubmit=async e=>{e.preventDefault();try{await upload(e.target,'initial')}catch(x){toast(x.message)}};
  if(canSettle&&!isAdmin)$('#paySettle').onsubmit=async e=>{e.preventDefault();try{await upload(e.target,'settlement')}catch(x){toast(x.message)}};
  if(canInitial&&!isAdmin)$('#cancelOrder').onclick=async()=>{if(confirm('Batalkan pesanan ini?')){await api('/api/orders/'+o.id+'/cancel',{method:'POST',body:'{}'});closeModal();route()}};

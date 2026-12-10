@@ -47,6 +47,23 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   (sesuaikan domain). Tanpa ini, tombol Google menampilkan pesan belum aktif.
 - `APP_BASE_URL` (opsional): alamat publik aplikasi, misalnya
   `https://meri-marketplace.vercel.app`, dipakai untuk redirect URI Google. Bila kosong, alamat diambil dari request.
+- **Payment gateway Midtrans (Virtual Account + QRIS dinamis):**
+  `MIDTRANS_SERVER_KEY` (Server Key dari dashboard Midtrans — sandbox dulu
+  untuk uji coba, produksi setelah verifikasi selesai) dan
+  `MIDTRANS_IS_PRODUCTION` (`false` untuk sandbox, `true` untuk produksi).
+  Pasang keduanya di **Environment Variables** Vercel (Production dan Preview),
+  lalu redeploy. Server Key adalah rahasia: jangan ditulis di kode, GitHub,
+  atau dikirim lewat chat. Tanpa `MIDTRANS_SERVER_KEY`, pembayaran Midtrans
+  nonaktif dan alur QRIS manual lama tetap berjalan seperti semula; dengan
+  key terpasang, customer dapat memilih Virtual Account (BCA/BNI/BRI/
+  Permata/Mandiri) atau QRIS Midtrans, dan QRIS manual tetap tampil sebagai
+  cadangan.
+  Di dashboard Midtrans (**Settings → Configuration**), isi **Payment
+  Notification URL** dengan
+  `https://meri-marketplace.vercel.app/api/payments/midtrans/notification`
+  (sesuaikan domain bila sudah memakai domain resmi). Status pesanan hanya
+  berubah setelah notifikasi Midtrans diterima dan tanda tangannya cocok,
+  bukan dari halaman kembali customer.
 
 ## Batasan demo Vercel (penting)
 

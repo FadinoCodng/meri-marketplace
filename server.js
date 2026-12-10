@@ -97,7 +97,8 @@ const PG_DDL=[
 `CREATE TABLE IF NOT EXISTS flash_sales(id SERIAL PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS flash_sale_items(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,product_id INTEGER NOT NULL,flash_price INTEGER NOT NULL,quota INTEGER NOT NULL DEFAULT 0,sold INTEGER NOT NULL DEFAULT 0)`,
 `CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)`,
-`CREATE TABLE IF NOT EXISTS user_vouchers(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id))`];
+`CREATE TABLE IF NOT EXISTS user_vouchers(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id))`,
+`CREATE TABLE IF NOT EXISTS payment_attempts(id SERIAL PRIMARY KEY,midtrans_order_id TEXT UNIQUE NOT NULL,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,stage TEXT NOT NULL,method TEXT NOT NULL,bank TEXT DEFAULT '',amount INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',va_number TEXT DEFAULT '',qr_string TEXT DEFAULT '',qr_url TEXT DEFAULT '',expiry_time TEXT,transaction_id TEXT DEFAULT '',raw_response TEXT DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,paid_at TEXT)`];
 async function initDb(){
  if(USE_PG){
   for(const ddl of PG_DDL)await pgPool.query(ddl);
@@ -152,7 +153,8 @@ async function initDb(){
   // --- Lupa password, voucher akun baru, login Google ---
   addCol('users','google_sub',"TEXT DEFAULT ''");
   sqliteDb.exec(`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
-  CREATE TABLE IF NOT EXISTS user_vouchers(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id));`);
+  CREATE TABLE IF NOT EXISTS user_vouchers(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id));
+  CREATE TABLE IF NOT EXISTS payment_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT,midtrans_order_id TEXT UNIQUE NOT NULL,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,stage TEXT NOT NULL,method TEXT NOT NULL,bank TEXT DEFAULT '',amount INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',va_number TEXT DEFAULT '',qr_string TEXT DEFAULT '',qr_url TEXT DEFAULT '',expiry_time TEXT,transaction_id TEXT DEFAULT '',raw_response TEXT DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,paid_at TEXT);`);
   addCol('password_resets','attempts','INTEGER NOT NULL DEFAULT 0');
  }
 }
@@ -610,7 +612,120 @@ const clean=(v,max=500)=>String(v||'').trim().slice(0,max);
 function validImageUrl(v){const u=clean(v,1000);if(!u)return'';
  if(u.startsWith('/img/')||u.startsWith('/uploads/produk-')||u.startsWith('https://'))return u;
  throw new Error('URL gambar harus unggahan lokal atau https://')}
-async function orderDetail(o){o.items=await qAll('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?',o.id);o.reviews=await qAll('SELECT * FROM reviews WHERE order_id=?',o.id);o.payments=await qAll('SELECT * FROM payments WHERE order_id=? ORDER BY id DESC',o.id);try{o.history=JSON.parse(o.history||'[]')}catch{o.history=[]}const u=await qGet('SELECT name,email,phone FROM users WHERE id=?',o.user_id);o.user=u;return o}
+async function orderDetail(o){o.items=await qAll('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?',o.id);o.reviews=await qAll('SELECT * FROM reviews WHERE order_id=?',o.id);o.payments=await qAll('SELECT * FROM payments WHERE order_id=? ORDER BY id DESC',o.id);o.payment_attempts=await qAll('SELECT id,midtrans_order_id,order_id,stage,method,bank,amount,status,va_number,qr_string,qr_url,expiry_time,created_at,paid_at FROM payment_attempts WHERE order_id=? ORDER BY id DESC',o.id);try{o.history=JSON.parse(o.history||'[]')}catch{o.history=[]}const u=await qGet('SELECT name,email,phone FROM users WHERE id=?',o.user_id);o.user=u;return o}
+
+// --- Midtrans (Virtual Account + QRIS dinamis) ---
+// Server Key HANYA dari env MIDTRANS_SERVER_KEY; tanpa env ini fitur nonaktif
+// dan alur QRIS manual lama berjalan persis seperti semula. Mode produksi dari
+// MIDTRANS_IS_PRODUCTION=1/true; selain itu sandbox. MIDTRANS_API_BASE hanya
+// untuk pengujian lokal (mock), jangan diisi di produksi.
+const MIDTRANS_BANKS=['bca','bni','bri','permata','mandiri'];
+function midtransConfig(){
+ const key=String(process.env.MIDTRANS_SERVER_KEY||'').trim();
+ const prod=['1','true'].includes(String(process.env.MIDTRANS_IS_PRODUCTION||'').trim().toLowerCase());
+ const override=String(process.env.MIDTRANS_API_BASE||'').trim().replace(/\/+$/,'');
+ return{key,production:prod,base:override||(prod?'https://api.midtrans.com':'https://api.sandbox.midtrans.com')};
+}
+function midtransEnabled(){return !!midtransConfig().key}
+function midtransSignature(orderId,statusCode,grossAmount,key){
+ return crypto.createHash('sha512').update(String(orderId)+String(statusCode)+String(grossAmount)+key).digest('hex');
+}
+function midtransRawSummary(obj){
+ if(!obj||typeof obj!=='object')return'';
+ const keep={};
+ for(const k of['status_code','status_message','transaction_id','transaction_status','fraud_status','payment_type','gross_amount','currency','expiry_time','settlement_time','va_numbers','permata_va_number','bill_key','biller_code','qr_string'])
+  if(obj[k]!==undefined)keep[k]=obj[k];
+ return JSON.stringify(keep).slice(0,4000);
+}
+function publicAttempt(a){
+ if(!a)return null;
+ return{id:a.id,midtrans_order_id:a.midtrans_order_id,order_id:a.order_id,stage:a.stage,
+  method:a.method,bank:a.bank||'',amount:a.amount,status:a.status,va_number:a.va_number||'',
+  qr_string:a.qr_string||'',qr_url:a.qr_url||'',expiry_time:a.expiry_time||null,
+  created_at:a.created_at,paid_at:a.paid_at||null};
+}
+async function midtransRequest(pathname,options={}){
+ const cfg=midtransConfig();
+ const r=await fetch(cfg.base+pathname,{...options,
+  headers:{'Content-Type':'application/json',Accept:'application/json',
+   Authorization:'Basic '+Buffer.from(cfg.key+':').toString('base64'),...(options.headers||{})},
+  signal:AbortSignal.timeout(20000)});
+ let body=null;try{body=await r.json()}catch{}
+ return{httpStatus:r.status,body};
+}
+// Terapkan notifikasi/status Midtrans yang SUDAH terverifikasi signature-nya.
+// Idempoten: settlement yang sama datang dua kali tidak menggandakan pembayaran.
+async function applyMidtransResult(attempt,payload){
+ const txStatus=String(payload.transaction_status||'');
+ const fraud=String(payload.fraud_status||'');
+ let mapped=null;
+ if(txStatus==='settlement'||(txStatus==='capture'&&fraud!=='challenge'&&fraud!=='deny'))mapped='paid';
+ else if(txStatus==='capture'&&fraud==='challenge')mapped='pending';
+ else if(txStatus==='pending'||txStatus==='authorize')mapped='pending';
+ else if(txStatus==='expire')mapped='expired';
+ else if(['cancel','deny','failure'].includes(txStatus))mapped='failed';
+ else if(['refund','partial_refund','chargeback','partial_chargeback'].includes(txStatus))mapped='refunded';
+ if(!mapped)return{attempt:publicAttempt(attempt),ignored:true};
+ if(attempt.status==='paid'&&mapped==='paid')return{attempt:publicAttempt(attempt),duplicate:true};
+ if(mapped!=='paid'){
+  if(attempt.status!=='paid')
+   await qRun('UPDATE payment_attempts SET status=?,transaction_id=?,raw_response=?,updated_at=? WHERE id=?',
+    mapped,String(payload.transaction_id||attempt.transaction_id||''),midtransRawSummary(payload),now(),attempt.id);
+  if(mapped==='refunded')
+   await notifyAdmins('Refund/chargeback Midtrans','Tagihan '+attempt.midtrans_order_id+' berstatus '+txStatus+'. Periksa dashboard Midtrans dan pesanan terkait.','#admin-orders');
+  return{attempt:publicAttempt(await qGet('SELECT * FROM payment_attempts WHERE id=?',attempt.id))};
+ }
+ // mapped === 'paid': uang diterima. Catat pembayaran terverifikasi sekali saja.
+ const o=await qGet('SELECT * FROM orders WHERE id=?',attempt.order_id);
+ await qRun("UPDATE payment_attempts SET status='paid',paid_at=?,transaction_id=?,raw_response=?,updated_at=? WHERE id=?",
+  attempt.paid_at||now(),String(payload.transaction_id||attempt.transaction_id||''),midtransRawSummary(payload),now(),attempt.id);
+ const methodLabel=attempt.method==='qris'?'QRIS':'Virtual Account '+(attempt.bank||'').toUpperCase();
+ const note='Midtrans '+methodLabel+' · '+attempt.midtrans_order_id;
+ const already=await qGet('SELECT id FROM payments WHERE order_id=? AND kind=? AND status=? AND note=?',attempt.order_id,attempt.stage,'verified',note);
+ if(!already)
+  await qRun("INSERT INTO payments(order_id,user_id,kind,amount,proof_path,status,note,created_at,reviewed_at) VALUES(?,?,?,?,?,'verified',?,?,?)",
+   attempt.order_id,attempt.user_id,attempt.stage,attempt.amount,'',note,now(),now());
+ if(!o)return{attempt:publicAttempt(await qGet('SELECT * FROM payment_attempts WHERE id=?',attempt.id))};
+ const payableInitial=attempt.stage==='initial'&&['awaiting_payment','proof_uploaded'].includes(o.status);
+ const payableSettle=attempt.stage==='settlement'&&o.remaining>0&&['processing','awaiting_settlement','verified','packing'].includes(o.status);
+ if(payableInitial||payableSettle){
+  // Bukti manual yang masih pending untuk tahap ini tidak lagi perlu diverifikasi.
+  await qRun("UPDATE payments SET status='rejected',note='Digantikan pembayaran Midtrans terverifikasi',reviewed_at=? WHERE order_id=? AND kind=? AND status='pending'",
+   now(),o.id,attempt.stage);
+  let st,event;
+  if(attempt.stage==='initial'){
+   st=o.remaining>0?'verified':'paid_in_full';
+   event=o.remaining>0?'Pembayaran awal terverifikasi via Midtrans ('+methodLabel+'), pesanan siap diproses/ditenun'
+    :'Pembayaran terverifikasi via Midtrans ('+methodLabel+') dan lunas';
+  }else{
+   st='paid_in_full';event='Pelunasan terverifikasi via Midtrans ('+methodLabel+'), pesanan lunas';
+   await qRun('UPDATE orders SET remaining=0 WHERE id=?',o.id);
+  }
+  await qRun('UPDATE orders SET status=?,history=?,updated_at=? WHERE id=?',st,history(o,event),now(),o.id);
+  await notify(o.user_id,'Pembayaran terverifikasi','Pesanan '+o.code+': '+event+'.','#orders');
+  await notifyAdmins('Pembayaran Midtrans masuk','Pesanan '+o.code+' dibayar via '+methodLabel+' sebesar Rp'+Number(attempt.amount).toLocaleString('id-ID')+'.','#admin-orders');
+ }else{
+  // Uang masuk tetapi pesanan sudah tidak dalam status yang dapat dibayar
+  // (mis. dibatalkan/kedaluwarsa/sudah lunas lewat jalur lain): jangan ubah
+  // pesanan membabi buta, admin yang menindaklanjuti (refund/manual).
+  await notifyAdmins('Pembayaran Midtrans perlu ditindaklanjuti',
+   'Tagihan '+attempt.midtrans_order_id+' untuk pesanan '+o.code+' lunas di Midtrans, tetapi status pesanan saat ini '+o.status+'. Periksa dan tindak lanjuti manual (mis. refund).','#admin-orders');
+ }
+ return{attempt:publicAttempt(await qGet('SELECT * FROM payment_attempts WHERE id=?',attempt.id)),
+  order:await orderDetail(await qGet('SELECT * FROM orders WHERE id=?',o.id))};
+}
+function verifyMidtransPayload(payload){
+ const cfg=midtransConfig();
+ if(!cfg.key)return{ok:false,code:503,error:'Pembayaran Midtrans belum diaktifkan'};
+ const orderId=String(payload.order_id||''),statusCode=String(payload.status_code||'');
+ const gross=payload.gross_amount===undefined?'':String(payload.gross_amount);
+ const sig=String(payload.signature_key||'').toLowerCase();
+ if(!orderId||!statusCode||!gross||!sig)return{ok:false,code:400,error:'Notifikasi tidak lengkap'};
+ const expected=midtransSignature(orderId,statusCode,gross,cfg.key);
+ if(sig.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))
+  return{ok:false,code:403,error:'Tanda tangan notifikasi tidak valid'};
+ return{ok:true,orderId,gross};
+}
 
 async function api(req,res,pathname,query){
  await sweepExpired();
@@ -623,8 +738,19 @@ async function api(req,res,pathname,query){
   if(pathname==='/api/settings'&&method==='GET'){const welcome=await welcomeVoucherInfo(null);
    return send(res,200,{qris_image:await setting('qris_image'),initial_payment_hours:Number(await setting('initial_payment_hours','24')),settlement_grace_days:Number(await setting('settlement_grace_days','7')),
    promo_banner:await setting('promo_banner_active')==='1'?{text:await setting('promo_banner_text'),link:await setting('promo_banner_link','#koleksi')}:null,
-   google_enabled:googleConfigured(),email_reset_enabled:smtpConfigured(),
+   google_enabled:googleConfigured(),email_reset_enabled:smtpConfigured(),midtrans_enabled:midtransEnabled(),
    welcome_voucher:welcome.active?{active:true,code:welcome.code,description:welcome.description}:null});}
+  if(pathname==='/api/payments/midtrans/notification'&&method==='POST'){
+   const payload=await jsonBody(req);
+   const v=verifyMidtransPayload(payload);
+   if(!v.ok)return err(res,v.code,v.error);
+   const attempt=await qGet('SELECT * FROM payment_attempts WHERE midtrans_order_id=?',v.orderId);
+   if(!attempt)return err(res,404,'Tagihan tidak ditemukan');
+   if(Math.round(Number(v.gross))!==attempt.amount||!/^\d+(\.0+)?$/.test(v.gross))
+    return err(res,400,'Nominal notifikasi tidak cocok dengan tagihan');
+   await applyMidtransResult(attempt,payload);
+   return send(res,200,{ok:true});
+  }
   if(pathname==='/api/promo'&&method==='GET'){
    const t=now();
    const sales=await Promise.all((await qAll('SELECT * FROM flash_sales WHERE active=1 AND ends_at>? ORDER BY starts_at',t)).map(async sale=>({
@@ -981,6 +1107,99 @@ async function api(req,res,pathname,query){
   }
   if(pathname==='/api/orders'&&method==='GET'){if(!needUser())return;const rows=user.role==='admin'?await qAll('SELECT * FROM orders ORDER BY id DESC'):await qAll('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC',user.id);return send(res,200,{orders:await Promise.all(rows.map(async o=>await orderDetail(o)))})}
   if((m=/^\/api\/orders\/(\d+)$/.exec(pathname))&&method==='GET'){if(!needUser())return;const o=await qGet('SELECT * FROM orders WHERE id=?',m[1]);if(!o||(user.role!=='admin'&&o.user_id!==user.id))return err(res,404,'Pesanan tidak ditemukan');return send(res,200,{order:await orderDetail(o)})}
+  if((m=/^\/api\/orders\/(\d+)\/midtrans\/charge$/.exec(pathname))&&method==='POST'){if(!needUser())return;
+   if(!midtransEnabled())return err(res,400,'Pembayaran Midtrans belum diaktifkan');
+   if(!rateLimit(req,res,'midtrans-charge',20,36e5,String(user.id)))return;
+   const o=await qGet('SELECT * FROM orders WHERE id=?',m[1]);
+   if(!o||o.user_id!==user.id)return err(res,404,'Pesanan tidak ditemukan');
+   const b=await jsonBody(req);
+   const stage=b.stage,methodPay=b.method,bank=clean(b.bank,20).toLowerCase();
+   if(!['initial','settlement'].includes(stage))return err(res,400,'Tahap pembayaran tidak valid');
+   if(!['va','qris'].includes(methodPay))return err(res,400,'Metode pembayaran tidak valid');
+   if(methodPay==='va'&&!MIDTRANS_BANKS.includes(bank))return err(res,400,'Bank Virtual Account tidak valid');
+   let amount,deadline;
+   if(stage==='initial'){
+    if(o.status!=='awaiting_payment')return err(res,400,'Pembayaran awal tidak dapat dibuat pada status ini');
+    deadline=o.initial_deadline;amount=o.initial_due;
+   }else{
+    if(!['processing','awaiting_settlement','verified','packing'].includes(o.status)||o.remaining<=0)
+     return err(res,400,'Pelunasan belum dapat dibayar');
+    deadline=o.settlement_deadline;amount=o.remaining;
+   }
+   if(deadline&&new Date(deadline).getTime()<=Date.now())
+    return err(res,400,stage==='initial'?'Batas pembayaran awal sudah terlewat':'Batas pelunasan sudah terlewat. Hubungi admin melalui concierge.');
+   if(await qGet("SELECT id FROM payments WHERE order_id=? AND kind=? AND status='pending'",o.id,stage))
+    return err(res,409,'Bukti pembayaran manual sebelumnya masih menunggu verifikasi');
+   if(!(amount>0))return err(res,400,'Nominal tagihan tidak valid');
+   // Pakai ulang tagihan pending yang sama agar tidak menumpuk tagihan aktif.
+   const existing=await qGet("SELECT * FROM payment_attempts WHERE order_id=? AND stage=? AND method=? AND bank=? AND amount=? AND status='pending' AND (expiry_time IS NULL OR expiry_time>?) ORDER BY id DESC",
+    o.id,stage,methodPay,methodPay==='va'?bank:'',amount,now());
+   if(existing)return send(res,200,{attempt:publicAttempt(existing),reused:true});
+   const midOrderId=(o.code+'-'+(stage==='initial'?'AWAL':'LUNAS')+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase()).slice(0,50);
+   // Batas bayar mengikuti aturan pesanan; dibatasi maks 7 hari per tagihan
+   // (customer dapat membuat tagihan baru selama batas pesanan belum lewat).
+   const expiryMs=Math.min(deadline?new Date(deadline).getTime():Date.now()+864e5,Date.now()+7*864e5);
+   const expiryMinutes=Math.max(5,Math.ceil((expiryMs-Date.now())/6e4));
+   const orderTime=new Date(Date.now()+7*36e5).toISOString().slice(0,19).replace('T',' ')+' +0700';
+   const payload={
+    transaction_details:{order_id:midOrderId,gross_amount:amount},
+    customer_details:{first_name:clean(user.name,60)||'Customer',email:user.email,phone:clean(o.customer_phone||user.phone,30)},
+    item_details:[{id:o.code.slice(0,50),price:amount,quantity:1,
+     name:(stage==='initial'?'Pembayaran pesanan ':'Pelunasan pesanan ')+o.code}],
+    custom_expiry:{order_time:orderTime,expiry_duration:expiryMinutes,unit:'minute'}};
+   if(methodPay==='qris'){payload.payment_type='qris';payload.qris={acquirer:'gopay'}}
+   else if(bank==='mandiri'){payload.payment_type='echannel';
+    payload.echannel={bill_info1:'Pembayaran pesanan '+o.code,bill_info2:'Meri Songket'}}
+   else{payload.payment_type='bank_transfer';payload.bank_transfer={bank}}
+   const info=await qRun('INSERT INTO payment_attempts(midtrans_order_id,order_id,user_id,stage,method,bank,amount,status,expiry_time,created_at,updated_at) VALUES(?,?,?,?,?,?,?,? ,?,?,?)',
+    midOrderId,o.id,user.id,stage,methodPay,methodPay==='va'?bank:'',amount,'pending',new Date(expiryMs).toISOString(),now(),now());
+   let resp;
+   try{resp=await midtransRequest('/v2/charge',{method:'POST',body:JSON.stringify(payload)})}
+   catch(e){
+    await qRun("UPDATE payment_attempts SET status='failed',raw_response=?,updated_at=? WHERE id=?",
+     JSON.stringify({error:'Tidak dapat menghubungi Midtrans'}),now(),info.lastInsertRowid);
+    return err(res,502,'Tidak dapat menghubungi Midtrans. Coba lagi atau pakai QRIS manual.');}
+   const body=resp.body||{};
+   if(String(body.status_code)!=='201'){
+    await qRun("UPDATE payment_attempts SET status='failed',raw_response=?,updated_at=? WHERE id=?",
+     midtransRawSummary(body),now(),info.lastInsertRowid);
+    console.error('Midtrans charge ditolak:',body.status_code,body.status_message||'');
+    return err(res,502,'Tagihan Midtrans tidak dapat dibuat. Coba lagi atau pakai QRIS manual.');}
+   let vaNumber='';
+   if(Array.isArray(body.va_numbers)&&body.va_numbers[0])vaNumber=String(body.va_numbers[0].va_number||'');
+   if(body.permata_va_number)vaNumber=String(body.permata_va_number);
+   if(body.bill_key)vaNumber=(body.biller_code?String(body.biller_code)+' ':'')+String(body.bill_key);
+   let qrUrl='';
+   if(Array.isArray(body.actions)){
+    const act=body.actions.find(a=>a.name==='generate-qr-code')||body.actions[0];
+    if(act&&act.url)qrUrl=String(act.url);}
+   await qRun('UPDATE payment_attempts SET status=?,va_number=?,qr_string=?,qr_url=?,expiry_time=?,transaction_id=?,raw_response=?,updated_at=? WHERE id=?',
+    'pending',vaNumber,String(body.qr_string||''),qrUrl,
+    body.expiry_time?new Date(String(body.expiry_time).replace(' ','T')+'+07:00').toISOString():new Date(expiryMs).toISOString(),
+    String(body.transaction_id||''),midtransRawSummary(body),now(),info.lastInsertRowid);
+   return send(res,201,{attempt:publicAttempt(await qGet('SELECT * FROM payment_attempts WHERE id=?',info.lastInsertRowid))});
+  }
+  if((m=/^\/api\/orders\/(\d+)\/midtrans\/check$/.exec(pathname))&&method==='POST'){if(!needUser())return;
+   if(!midtransEnabled())return err(res,400,'Pembayaran Midtrans belum diaktifkan');
+   if(!rateLimit(req,res,'midtrans-check',30,36e5,String(user.id)))return;
+   const o=await qGet('SELECT * FROM orders WHERE id=?',m[1]);
+   if(!o||o.user_id!==user.id)return err(res,404,'Pesanan tidak ditemukan');
+   const b=await jsonBody(req);
+   const attempt=b.attempt_id
+    ?await qGet('SELECT * FROM payment_attempts WHERE id=? AND order_id=?',int(b.attempt_id,1),o.id)
+    :await qGet('SELECT * FROM payment_attempts WHERE order_id=? ORDER BY id DESC',o.id);
+   if(!attempt)return err(res,404,'Tagihan tidak ditemukan');
+   let resp;
+   try{resp=await midtransRequest('/v2/'+encodeURIComponent(attempt.midtrans_order_id)+'/status',{method:'GET'})}
+   catch(e){return err(res,502,'Tidak dapat menghubungi Midtrans. Coba lagi nanti.')}
+   const payload=resp.body||{};
+   const v=verifyMidtransPayload(payload);
+   if(!v.ok)return err(res,502,'Status pembayaran belum dapat diverifikasi');
+   if(v.orderId!==attempt.midtrans_order_id||Math.round(Number(v.gross))!==attempt.amount)
+    return err(res,502,'Status pembayaran tidak cocok dengan tagihan');
+   const result=await applyMidtransResult(attempt,payload);
+   return send(res,200,{attempt:result.attempt,order:await orderDetail(await qGet('SELECT * FROM orders WHERE id=?',o.id))});
+  }
   if((m=/^\/api\/orders\/(\d+)\/payments$/.exec(pathname))&&method==='POST'){if(!needUser())return;const o=await qGet('SELECT * FROM orders WHERE id=?',m[1]);if(!o||o.user_id!==user.id)return err(res,404,'Pesanan tidak ditemukan');
    const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);const kind=fields.kind;
    let amount;if(kind==='initial'){if(o.status!=='awaiting_payment')return err(res,400,'Pembayaran awal tidak dapat diunggah pada status ini');
