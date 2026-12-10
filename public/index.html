@@ -138,11 +138,22 @@
       </form>
       <form class="auth-form forgot-form hidden" id="forgotForm">
         <h3>Lupa Password</h3>
-        <p class="auth-note">Masukkan email akun Anda. Jika email terdaftar, kami akan mengirim tautan untuk mengatur ulang password.</p>
+        <p class="auth-note">Masukkan email akun Anda. Jika email terdaftar, kami akan mengirim kode verifikasi 6 digit ke email tersebut.</p>
         <label>Email*<input class="auth-field" name="email" type="email" autocomplete="email" required></label>
         <p class="auth-note hidden" id="forgotMsg" role="status"></p>
-        <p class="auth-note hidden" id="forgotFallback">Pengiriman email reset saat ini belum aktif, jadi tautan tidak dapat dikirim lewat email. <a href="https://wa.me/6282383367739?text=Halo%20Meri%20Songket%2C%20saya%20lupa%20password%20akun%20saya." target="_blank" rel="noopener">Hubungi Concierge WhatsApp</a> untuk dibantu mengatur ulang password akun Anda.</p>
-        <button class="auth-btn outline" type="submit" id="forgotSubmit">Kirim Tautan Reset</button>
+        <p class="auth-note hidden" id="forgotFallback">Pengiriman email reset saat ini belum aktif, jadi kode verifikasi tidak dapat dikirim lewat email. <a href="https://wa.me/6282383367739?text=Halo%20Meri%20Songket%2C%20saya%20lupa%20password%20akun%20saya." target="_blank" rel="noopener">Hubungi Concierge WhatsApp</a> untuk dibantu mengatur ulang password akun Anda.</p>
+        <button class="auth-btn outline" type="submit" id="forgotSubmit">Kirim Kode Verifikasi</button>
+      </form>
+      <form class="auth-form forgot-form hidden" id="resetCodeForm">
+        <h3>Verifikasi Kode</h3>
+        <p class="auth-note">Masukkan kode 6 digit dari email Anda (berlaku 10 menit) dan password baru.</p>
+        <label>Kode Verifikasi*<input class="auth-field" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <label>Password Baru*<span class="password-wrap"><input class="auth-field" name="new_password" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="button" class="eye-btn" data-eye aria-label="Lihat password">◉</button></span></label>
+        <label>Konfirmasi Password Baru*<span class="password-wrap"><input class="auth-field" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required>
+          <button type="button" class="eye-btn" data-eye aria-label="Lihat password">◉</button></span></label>
+        <p class="auth-error hidden" id="resetCodeError"></p>
+        <button class="auth-btn black" type="submit" id="resetCodeSubmit">Simpan Password Baru</button>
       </form>
       <div class="auth-divider" aria-hidden="true"><span>atau</span></div>
       <a class="auth-btn google-btn" href="/api/auth/google" data-google><span class="google-g" aria-hidden="true">G</span> Lanjutkan dengan Google</a>

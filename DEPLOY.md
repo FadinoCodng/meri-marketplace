@@ -40,14 +40,13 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 
 - **Lupa password via email:** `SMTP_HOST`, `SMTP_PORT` (465 implicit TLS
   atau 587 STARTTLS), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Tanpa ini,
-  fitur lupa password menampilkan fallback hubungi Concierge WhatsApp.
+  fitur lupa password menampilkan fallback hubungi Concierge WhatsApp. Dengan SMTP, customer menerima kode verifikasi 6 digit (berlaku 10 menit, maks 5 percobaan salah).
 - **Login Google:** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` dari
   Google Cloud Console, dengan redirect URI terdaftar
   `https://meri-marketplace.vercel.app/api/auth/google/callback`
   (sesuaikan domain). Tanpa ini, tombol Google menampilkan pesan belum aktif.
 - `APP_BASE_URL` (opsional): alamat publik aplikasi, misalnya
-  `https://meri-marketplace.vercel.app`, dipakai untuk tautan reset password
-  dan redirect URI Google. Bila kosong, alamat diambil dari request.
+  `https://meri-marketplace.vercel.app`, dipakai untuk redirect URI Google. Bila kosong, alamat diambil dari request.
 
 ## Batasan demo Vercel (penting)
 

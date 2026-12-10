@@ -96,13 +96,14 @@ const PG_DDL=[
 `CREATE TABLE IF NOT EXISTS voucher_redemptions(id SERIAL PRIMARY KEY,voucher_id INTEGER NOT NULL,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,released INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS flash_sales(id SERIAL PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT NOT NULL,ends_at TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS flash_sale_items(id SERIAL PRIMARY KEY,sale_id INTEGER NOT NULL,product_id INTEGER NOT NULL,flash_price INTEGER NOT NULL,quota INTEGER NOT NULL DEFAULT 0,sold INTEGER NOT NULL DEFAULT 0)`,
-`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)`,
 `CREATE TABLE IF NOT EXISTS user_vouchers(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id))`];
 async function initDb(){
  if(USE_PG){
   for(const ddl of PG_DDL)await pgPool.query(ddl);
   // Neon lama: kolom Google ditambahkan tanpa mengubah data yang sudah ada.
   await pgPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT');
+  await pgPool.query('ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0');
   await pgPool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL AND google_sub<>''");
   await pgPool.query('UPDATE orders SET grand_total=total WHERE grand_total=0');
  }else{
@@ -150,8 +151,9 @@ async function initDb(){
   addCol('reviews','image_path',"TEXT DEFAULT ''");
   // --- Lupa password, voucher akun baru, login Google ---
   addCol('users','google_sub',"TEXT DEFAULT ''");
-  sqliteDb.exec(`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL);
+  sqliteDb.exec(`CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE IF NOT EXISTS user_vouchers(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id));`);
+  addCol('password_resets','attempts','INTEGER NOT NULL DEFAULT 0');
  }
 }
 const ZONES=['sumatera_barat','sumatera','jawa','kalimantan_sulawesi','indonesia_timur'];
@@ -701,24 +703,23 @@ async function api(req,res,pathname,query){
    const b=await jsonBody(req);const email=clean(b.email,150).toLowerCase();
    const emailConfigured=smtpConfigured();
    const generic=()=>send(res,200,{ok:true,
-    message:'Jika email terdaftar, tautan untuk mengatur ulang password akan dikirim ke email tersebut.',
+    message:'Jika email terdaftar, kode verifikasi 6 digit akan dikirim ke email tersebut.',
     email_configured:emailConfigured});
    // Rate limit diam-diam: respons tetap generik agar tidak membocorkan akun.
    const allowed=tryRateLimit(req,'forgot-password',5,36e5,email)&&tryRateLimit(req,'forgot-password-ip',20,36e5);
    if(!allowed||!emailConfigured||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return generic();
    const u=await qGet('SELECT * FROM users WHERE email=?',email);
    if(!u)return generic();
-   const token=crypto.randomBytes(32).toString('base64url');
-   const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+   const code=String(crypto.randomInt(0,1000000)).padStart(6,'0');
+   const tokenHash=crypto.createHash('sha256').update(u.id+':'+code).digest('hex');
    await qRun('DELETE FROM password_resets WHERE user_id=? AND used_at IS NULL',u.id);
-   await qRun('INSERT INTO password_resets(token_hash,user_id,expires_at,used_at,created_at) VALUES(?,?,?,?,?)',
-    tokenHash,u.id,addMs(now(),36e5),null,now());
-   const link=appBaseUrl(req)+'/#reset-password?token='+encodeURIComponent(token);
+   await qRun('INSERT INTO password_resets(token_hash,user_id,expires_at,used_at,created_at,attempts) VALUES(?,?,?,?,?,0)',
+    tokenHash,u.id,addMs(now(),10*6e4),null,now());
    try{
-    await sendSmtpMail({to:u.email,subject:'Atur ulang password Meri Songket',
+    await sendSmtpMail({to:u.email,subject:'Kode verifikasi atur ulang password Meri Songket',
      text:'Halo '+String(u.name||'').replace(/[\r\n]+/g,' ')+',\n\n'+
       'Kami menerima permintaan untuk mengatur ulang password akun Meri Songket Anda.\n'+
-      'Buka tautan berikut dalam 1 jam untuk membuat password baru:\n\n'+link+'\n\n'+
+      'Kode verifikasi Anda: '+code+'\n\nMasukkan kode ini di halaman lupa password dalam 10 menit untuk membuat password baru. Jangan berikan kode ini kepada siapa pun.\n\n'+
       'Jika Anda tidak meminta ini, abaikan email ini. Password Anda tidak berubah.\n\n'+
       'Meri Songket'});
    }catch(e){
@@ -729,15 +730,20 @@ async function api(req,res,pathname,query){
    return generic();
   }
   if(pathname==='/api/auth/reset-password'&&method==='POST'){
-   const b=await jsonBody(req);const token=clean(b.token,200);
-   const genericError=()=>err(res,400,'Tautan reset password tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru.');
-   if(!tryRateLimit(req,'reset-password',10,15*6e4))return genericError();
-   if(!token)return genericError();
-   const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-   const row=await qGet('SELECT * FROM password_resets WHERE token_hash=?',tokenHash);
-   if(!row||row.used_at||new Date(row.expires_at).getTime()<=Date.now())return genericError();
-   const u=await qGet('SELECT * FROM users WHERE id=?',row.user_id);
+   const b=await jsonBody(req);const email=clean(b.email,150).toLowerCase(),code=clean(b.code,10);
+   const genericError=()=>err(res,400,'Kode verifikasi tidak valid atau sudah kedaluwarsa. Silakan minta kode baru.');
+   if(!tryRateLimit(req,'reset-password',10,15*6e4,email))return genericError();
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(code))return genericError();
+   const u=await qGet('SELECT * FROM users WHERE email=?',email);
    if(!u)return genericError();
+   const row=await qGet('SELECT * FROM password_resets WHERE user_id=? AND used_at IS NULL ORDER BY created_at DESC',u.id);
+   if(!row||new Date(row.expires_at).getTime()<=Date.now()||Number(row.attempts||0)>=5)return genericError();
+   const codeHash=crypto.createHash('sha256').update(u.id+':'+code).digest('hex');
+   const match=row.token_hash.length===codeHash.length&&crypto.timingSafeEqual(Buffer.from(row.token_hash),Buffer.from(codeHash));
+   if(!match){
+    const attempts=Number(row.attempts||0)+1;
+    await qRun('UPDATE password_resets SET attempts=?,used_at=? WHERE token_hash=?',attempts,attempts>=5?now():null,row.token_hash);
+    return genericError();}
    const pwErr=passwordError(String(b.new_password||''),u.email);
    if(pwErr)return err(res,400,pwErr);
    await qRun('UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?',
