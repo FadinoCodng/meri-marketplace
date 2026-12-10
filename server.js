@@ -650,8 +650,17 @@ async function midtransRequest(pathname,options={}){
   headers:{'Content-Type':'application/json',Accept:'application/json',
    Authorization:'Basic '+Buffer.from(cfg.key+':').toString('base64'),...(options.headers||{})},
   signal:AbortSignal.timeout(20000)});
- let body=null;try{body=await r.json()}catch{}
- return{httpStatus:r.status,body};
+ let text='';try{text=await r.text()}catch{}
+ let body=null;try{body=text?JSON.parse(text):null}catch{}
+ return{httpStatus:r.status,body,text:String(text||'').slice(0,500)};
+}
+function logMidtransReject(label,resp){
+ const body=(resp&&resp.body)||{};
+ const msgs=Array.isArray(body.error_messages)?body.error_messages.join('; '):'';
+ console.error(label,'httpStatus='+(resp?resp.httpStatus:'?'),
+  'status_code='+(body.status_code!==undefined?body.status_code:'-'),
+  'status_message='+(body.status_message||msgs||'-'),
+  (!resp||!resp.body)&&resp&&resp.text?'body='+resp.text:'');
 }
 // Terapkan notifikasi/status Midtrans yang SUDAH terverifikasi signature-nya.
 // Idempoten: settlement yang sama datang dua kali tidak menggandakan pembayaran.
@@ -1163,7 +1172,7 @@ async function api(req,res,pathname,query){
    if(String(body.status_code)!=='201'){
     await qRun("UPDATE payment_attempts SET status='failed',raw_response=?,updated_at=? WHERE id=?",
      midtransRawSummary(body),now(),info.lastInsertRowid);
-    console.error('Midtrans charge ditolak:',body.status_code,body.status_message||'');
+    logMidtransReject('Midtrans charge ditolak:',resp);
     return err(res,502,'Tagihan Midtrans tidak dapat dibuat. Coba lagi atau pakai QRIS manual.');}
    let vaNumber='';
    if(Array.isArray(body.va_numbers)&&body.va_numbers[0])vaNumber=String(body.va_numbers[0].va_number||'');
@@ -1194,7 +1203,8 @@ async function api(req,res,pathname,query){
    catch(e){return err(res,502,'Tidak dapat menghubungi Midtrans. Coba lagi nanti.')}
    const payload=resp.body||{};
    const v=verifyMidtransPayload(payload);
-   if(!v.ok)return err(res,502,'Status pembayaran belum dapat diverifikasi');
+   if(!v.ok){logMidtransReject('Midtrans cek status ditolak:',resp);
+    return err(res,502,'Status pembayaran belum dapat diverifikasi');}
    if(v.orderId!==attempt.midtrans_order_id||Math.round(Number(v.gross))!==attempt.amount)
     return err(res,502,'Status pembayaran tidak cocok dengan tagihan');
    const result=await applyMidtransResult(attempt,payload);
