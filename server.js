@@ -82,7 +82,7 @@ async function withTx(fn){
 const PG_DDL=[
 `CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'user',phone TEXT DEFAULT '',address TEXT DEFAULT '',created_at TEXT NOT NULL,title TEXT DEFAULT '',first_name TEXT DEFAULT '',last_name TEXT DEFAULT '',birth_date TEXT DEFAULT '',subscribe_info INTEGER NOT NULL DEFAULT 0,must_change_password INTEGER NOT NULL DEFAULT 0,google_sub TEXT)`,
 `CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL)`,
-`CREATE TABLE IF NOT EXISTS products(id SERIAL PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,description TEXT DEFAULT '',price INTEGER NOT NULL,type TEXT NOT NULL CHECK(type IN('ready','po')),stock INTEGER NOT NULL DEFAULT 0,po_days INTEGER NOT NULL DEFAULT 0,image TEXT DEFAULT '',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,weight_grams INTEGER NOT NULL DEFAULT 500)`,
+`CREATE TABLE IF NOT EXISTS products(id SERIAL PRIMARY KEY,name TEXT NOT NULL,category TEXT NOT NULL,description TEXT DEFAULT '',price INTEGER NOT NULL,type TEXT NOT NULL CHECK(type IN('ready','po')),stock INTEGER NOT NULL DEFAULT 0,po_days INTEGER NOT NULL DEFAULT 0,image TEXT DEFAULT '',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,weight_grams INTEGER NOT NULL DEFAULT 500,compare_at_price INTEGER)`,
 `CREATE TABLE IF NOT EXISTS orders(id SERIAL PRIMARY KEY,code TEXT UNIQUE NOT NULL,user_id INTEGER NOT NULL,status TEXT NOT NULL,ready_total INTEGER NOT NULL,po_total INTEGER NOT NULL,total INTEGER NOT NULL,dp_amount INTEGER NOT NULL,initial_due INTEGER NOT NULL,remaining INTEGER NOT NULL,initial_deadline TEXT,po_estimate_date TEXT,settlement_deadline TEXT,stock_reserved INTEGER NOT NULL DEFAULT 1,customer_name TEXT,customer_phone TEXT,customer_address TEXT,note TEXT DEFAULT '',history TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,shipping_service_id INTEGER,shipping_courier TEXT DEFAULT '',shipping_service TEXT DEFAULT '',shipping_zone TEXT DEFAULT '',shipping_cost INTEGER NOT NULL DEFAULT 0,shipping_eta_min INTEGER DEFAULT 0,shipping_eta_max INTEGER DEFAULT 0,discount_amount INTEGER NOT NULL DEFAULT 0,voucher_code TEXT DEFAULT '',grand_total INTEGER NOT NULL DEFAULT 0,ship_label TEXT DEFAULT '',ship_province TEXT DEFAULT '',ship_city TEXT DEFAULT '',ship_district TEXT DEFAULT '',ship_village TEXT DEFAULT '',ship_postal TEXT DEFAULT '',ship_detail TEXT DEFAULT '',ship_note TEXT DEFAULT '',tracking_number TEXT DEFAULT '',shipped_at TEXT,shipment_proof_path TEXT DEFAULT '',delivery_proof_path TEXT DEFAULT '',promo_released INTEGER NOT NULL DEFAULT 0)`,
 `CREATE TABLE IF NOT EXISTS order_items(id SERIAL PRIMARY KEY,order_id INTEGER NOT NULL,product_id INTEGER,name TEXT,type TEXT,price INTEGER,qty INTEGER,po_days INTEGER,weight_grams INTEGER DEFAULT 500,original_price INTEGER,flash_qty INTEGER NOT NULL DEFAULT 0,flash_sale_item_id INTEGER)`,
 `CREATE TABLE IF NOT EXISTS payments(id SERIAL PRIMARY KEY,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,proof_path TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',note TEXT DEFAULT '',created_at TEXT NOT NULL,reviewed_at TEXT)`,
@@ -104,6 +104,7 @@ async function initDb(){
   for(const ddl of PG_DDL)await pgPool.query(ddl);
   // Neon lama: kolom Google ditambahkan tanpa mengubah data yang sudah ada.
   await pgPool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT');
+  await pgPool.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS compare_at_price INTEGER');
   await pgPool.query('ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0');
   await pgPool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL AND google_sub<>''");
   await pgPool.query('UPDATE orders SET grand_total=total WHERE grand_total=0');
@@ -125,6 +126,7 @@ async function initDb(){
   // --- Migrasi aditif: alamat lengkap, ekspedisi/ongkir, voucher, resi, ulasan (data lama dipertahankan) ---
   function addCol(table,col,def){if(!sqliteDb.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name===col))sqliteDb.exec('ALTER TABLE '+table+' ADD COLUMN '+col+' '+def)}
   addCol('products','weight_grams','INTEGER NOT NULL DEFAULT 500');
+  addCol('products','compare_at_price','INTEGER');
   addCol('order_items','weight_grams','INTEGER DEFAULT 500');
   for(const [c,d] of [['shipping_service_id','INTEGER'],['shipping_courier',"TEXT DEFAULT ''"],['shipping_service',"TEXT DEFAULT ''"],['shipping_zone',"TEXT DEFAULT ''"],['shipping_cost','INTEGER NOT NULL DEFAULT 0'],['shipping_eta_min','INTEGER DEFAULT 0'],['shipping_eta_max','INTEGER DEFAULT 0'],['discount_amount','INTEGER NOT NULL DEFAULT 0'],['voucher_code',"TEXT DEFAULT ''"],['grand_total','INTEGER NOT NULL DEFAULT 0'],['ship_label',"TEXT DEFAULT ''"],['ship_province',"TEXT DEFAULT ''"],['ship_city',"TEXT DEFAULT ''"],['ship_district',"TEXT DEFAULT ''"],['ship_village',"TEXT DEFAULT ''"],['ship_postal',"TEXT DEFAULT ''"],['ship_detail',"TEXT DEFAULT ''"],['ship_note',"TEXT DEFAULT ''"],['tracking_number',"TEXT DEFAULT ''"],['shipped_at','TEXT'],['shipment_proof_path',"TEXT DEFAULT ''"],['delivery_proof_path',"TEXT DEFAULT ''"]])addCol('orders',c,d);
   sqliteDb.exec(`CREATE TABLE IF NOT EXISTS addresses(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,label TEXT DEFAULT 'Rumah',recipient_name TEXT NOT NULL,phone TEXT NOT NULL,province TEXT NOT NULL,city TEXT NOT NULL,district TEXT NOT NULL,village TEXT DEFAULT '',postal_code TEXT DEFAULT '',detail TEXT NOT NULL,note TEXT DEFAULT '',is_main INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -401,16 +403,29 @@ async function seed(){
  if(!await setting('welcome_voucher_days'))await setSetting('welcome_voucher_days','30');
  if((await qGet('SELECT COUNT(*) c FROM products')).c===0){
   const items=[
-   ['Motif Pucuk Rebung','Koleksi Klasik','Songket Pandai Sikek bermotif pucuk rebung. DATA CONTOH — ganti harga, stok, dan foto dengan data asli.',2850000,'ready',3,0,'/img/motif-pucuk-rebung.png'],
-   ['Motif Kaluak Limo','Edisi Terbatas','Motif kaluak limo dengan detail benang emas. DATA CONTOH.',3250000,'ready',2,0,'/img/motif-kaluak-limo.png'],
-   ['Songket Detail Emas','Koleksi Bangsawan','Tenun eksklusif dibuat berdasarkan pesanan. DATA CONTOH.',4500000,'po',5,45,'/img/generated-songket-hitam-emas.png'],
-   ['Kain Songket Warisan','Koleksi Klasik','Kain panjang songket untuk acara adat dan istimewa. DATA CONTOH.',3750000,'po',4,60,'/img/foto1.png'],
-   ['Selendang Songket Pandai Sikek','Selendang','Selendang tenun tangan dari Nagari Pandai Sikek. DATA CONTOH.',1450000,'ready',6,0,'/img/generated-selendang-songket.png'],
-   ['Songket Pesanan Khusus','Pesanan Khusus','Warna dan motif dapat didiskusikan dengan admin. DATA CONTOH.',5000000,'po',3,75,'/img/generated-songket-emas-merah.png'],
-   ['Kain Tenun Motif Tradisi','Kain Panjang','Kain tenun tradisi Minangkabau. DATA CONTOH.',2650000,'ready',4,0,'/img/meri_songket.png'],
-   ['Songket Atelier Meri','Edisi Terbatas','Edisi atelier dengan kuota penenunan terbatas. DATA CONTOH.',5500000,'po',2,90,'/img/proses-penatapan.png']];
-  const st=prep('INSERT INTO products(name,category,description,price,type,stock,po_days,image,active,is_example,created_at) VALUES(?,?,?,?,?,?,?,?,1,1,?)');
-  for(const x of items)await st.run(...x,now());
+   ['Motif Pucuk Rebung','Koleksi Klasik','Songket Pandai Sikek bermotif pucuk rebung. DATA CONTOH — ganti harga, stok, dan foto dengan data asli.',2850000,'ready',3,0,'/img/motif-pucuk-rebung.png',3400000],
+   ['Motif Kaluak Limo','Edisi Terbatas','Motif kaluak limo dengan detail benang emas. DATA CONTOH.',3250000,'ready',2,0,'/img/motif-kaluak-limo.png',3900000],
+   ['Songket Detail Emas','Koleksi Bangsawan','Tenun eksklusif dibuat berdasarkan pesanan. DATA CONTOH.',4500000,'po',5,45,'/img/generated-songket-hitam-emas.png',5600000],
+   ['Kain Songket Warisan','Koleksi Klasik','Kain panjang songket untuk acara adat dan istimewa. DATA CONTOH.',3750000,'po',4,60,'/img/foto1.png',4500000],
+   ['Selendang Songket Pandai Sikek','Selendang','Selendang tenun tangan dari Nagari Pandai Sikek. DATA CONTOH.',1450000,'ready',6,0,'/img/generated-selendang-songket.png',1800000],
+   ['Songket Pesanan Khusus','Pesanan Khusus','Warna dan motif dapat didiskusikan dengan admin. DATA CONTOH.',5000000,'po',3,75,'/img/generated-songket-emas-merah.png',6000000],
+   ['Kain Tenun Motif Tradisi','Kain Panjang','Kain tenun tradisi Minangkabau. DATA CONTOH.',2650000,'ready',4,0,'/img/meri_songket.png',3200000],
+   ['Songket Atelier Meri','Edisi Terbatas','Edisi atelier dengan kuota penenunan terbatas. DATA CONTOH.',5500000,'po',2,90,'/img/proses-penatapan.png',6800000]];
+  const st=prep('INSERT INTO products(name,category,description,price,type,stock,po_days,image,active,is_example,created_at,compare_at_price) VALUES(?,?,?,?,?,?,?,?,1,1,?,?)');
+  for(const x of items)await st.run(...x.slice(0,8),now(),x[8]);
+ }
+ // Harga coret contoh untuk produk contoh lama: hanya yang masih bertanda contoh,
+ // harga jualnya masih harga seed awal, dan harga coretnya masih kosong.
+ // Produk yang pernah diedit admin (is_example=0) tidak disentuh; flag mencegah
+ // pengisian ulang bila admin sengaja mengosongkan harga coretnya.
+ if(!await setting('compare_at_example_seeded')){
+  const contoh=[['Motif Pucuk Rebung',2850000,3400000],['Motif Kaluak Limo',3250000,3900000],
+   ['Songket Detail Emas',4500000,5600000],['Kain Songket Warisan',3750000,4500000],
+   ['Selendang Songket Pandai Sikek',1450000,1800000],['Songket Pesanan Khusus',5000000,6000000],
+   ['Kain Tenun Motif Tradisi',2650000,3200000],['Songket Atelier Meri',5500000,6800000]];
+  for(const [nm,pr,cp] of contoh)
+   await qRun('UPDATE products SET compare_at_price=? WHERE name=? AND price=? AND is_example=1 AND compare_at_price IS NULL',cp,nm,pr);
+  await setSetting('compare_at_example_seeded','1');
  }
 }
 /* seed dijalankan di initReady di bawah */
@@ -1269,17 +1284,24 @@ async function api(req,res,pathname,query){
     const b=await jsonBody(req);const hidden=b.hidden===undefined?(r.hidden?0:1):(b.hidden?1:0);
     await qRun('UPDATE reviews SET hidden=? WHERE id=?',hidden,r.id);
     return send(res,200,{review:await qGet('SELECT * FROM reviews WHERE id=?',r.id)});}
+   const parseCompare=(raw,price)=>{const v=String(raw??'').trim();if(!v)return{value:null};
+    const n=Number(v);if(!Number.isInteger(n)||n<=price)return{error:'Harga coret harus lebih besar dari harga jual (atau kosongkan bila tidak diskon)'};
+    return{value:n}};
    if(pathname==='/api/admin/products'&&method==='GET')return send(res,200,{products:await qAll('SELECT * FROM products ORDER BY id DESC')});
    if(pathname==='/api/admin/products'&&method==='POST'){const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);
     const type=fields.type;if(!['ready','po'].includes(type))return err(res,400,'Tipe produk tidak valid');
     let image=validImageUrl(fields.image_url);if(files.image&&files.image.data.length)image=saveImage(files.image,'produk');
-    const info=await prep('INSERT INTO products(name,category,description,price,type,stock,po_days,image,active,is_example,created_at,weight_grams) VALUES(?,?,?,?,?,?,?,?,?,0,?,?)')
-     .run(clean(fields.name,150),clean(fields.category,100),clean(fields.description,1000),int(fields.price,1),type,int(fields.stock,0),type==='po'?int(fields.po_days,1):0,image,fields.active==='0'?0:1,now(),Math.max(1,int(fields.weight_grams||500,0)));
+    const price=int(fields.price,1),cmp=parseCompare(fields.compare_at_price,price);
+    if(cmp.error)return err(res,400,cmp.error);
+    const info=await prep('INSERT INTO products(name,category,description,price,type,stock,po_days,image,active,is_example,created_at,weight_grams,compare_at_price) VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?)')
+     .run(clean(fields.name,150),clean(fields.category,100),clean(fields.description,1000),price,type,int(fields.stock,0),type==='po'?int(fields.po_days,1):0,image,fields.active==='0'?0:1,now(),Math.max(1,int(fields.weight_grams||500,0)),cmp.value);
     return send(res,201,{product:await qGet('SELECT * FROM products WHERE id=?',info.lastInsertRowid)})}
    if((m=/^\/api\/admin\/products\/(\d+)$/.exec(pathname))&&method==='PUT'){const p=await qGet('SELECT * FROM products WHERE id=?',m[1]);if(!p)return err(res,404,'Produk tidak ditemukan');
     const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);let image=validImageUrl(fields.image_url)||p.image;if(files.image&&files.image.data.length)image=saveImage(files.image,'produk');
-    const type=fields.type||p.type;await prep('UPDATE products SET name=?,category=?,description=?,price=?,type=?,stock=?,po_days=?,image=?,active=?,is_example=0,weight_grams=? WHERE id=?')
-     .run(clean(fields.name,150)||p.name,clean(fields.category,100)||p.category,clean(fields.description,1000),int(fields.price,1),type,int(fields.stock,0),type==='po'?int(fields.po_days,1):0,image,fields.active==='0'?0:1,Math.max(1,int(fields.weight_grams||p.weight_grams||500,0)),p.id);
+    const type=fields.type||p.type;const price=int(fields.price,1),cmp=parseCompare(fields.compare_at_price,price);
+    if(cmp.error)return err(res,400,cmp.error);
+    await prep('UPDATE products SET name=?,category=?,description=?,price=?,type=?,stock=?,po_days=?,image=?,active=?,is_example=0,weight_grams=?,compare_at_price=? WHERE id=?')
+     .run(clean(fields.name,150)||p.name,clean(fields.category,100)||p.category,clean(fields.description,1000),price,type,int(fields.stock,0),type==='po'?int(fields.po_days,1):0,image,fields.active==='0'?0:1,Math.max(1,int(fields.weight_grams||p.weight_grams||500,0)),cmp.value,p.id);
     return send(res,200,{product:await qGet('SELECT * FROM products WHERE id=?',p.id)})}
    if((m=/^\/api\/admin\/products\/(\d+)$/.exec(pathname))&&method==='DELETE'){await qRun('UPDATE products SET active=0 WHERE id=?',m[1]);return send(res,200,{ok:true})}
    if(pathname==='/api/admin/settings'&&method==='PUT'){const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);

@@ -1033,3 +1033,24 @@ img,video,iframe{max-width:100%}
 .midtrans-attempt{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
 .va-number{font-size:26px;letter-spacing:.12em;font-weight:600;margin:4px 0 10px;word-break:break-all}
 .va-number-small{font-size:13px;letter-spacing:0}
+
+/* ===== Harga coret + header mobile ringkas (umpan balik Pak 2026-12-10) ===== */
+.price-now{color:var(--ink)}
+.card .price{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.detail-info .price{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+@media(max-width:860px){
+  /* ID/EN pindah ke drawer menu; wishlist tetap ada di drawer/akun */
+  .header .lang-switch{display:none}
+  #wishBtn{display:none}
+  .account-name{display:none}
+  .header-top{grid-template-columns:auto 1fr auto;gap:2px;padding:14px 10px 12px}
+  .brand span{font-size:24px;letter-spacing:.3em;padding-left:.3em}
+  .brand small{font-size:7px;letter-spacing:.22em;padding-left:.22em;margin-top:5px}
+  .header.scrolled .brand span{font-size:20px}
+  .icon-btn{min-width:38px;padding:8px 6px}
+}
+@media(max-width:400px){
+  .brand span{font-size:21px;letter-spacing:.26em;padding-left:.26em}
+  .brand small{font-size:6.5px;letter-spacing:.18em;padding-left:.18em}
+  .icon-btn{min-width:35px;padding:7px 4px}
+}
