@@ -53,11 +53,11 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   `MIDTRANS_IS_PRODUCTION` (`false` untuk sandbox, `true` untuk produksi).
   Pasang keduanya di **Environment Variables** Vercel (Production dan Preview),
   lalu redeploy. Server Key adalah rahasia: jangan ditulis di kode, GitHub,
-  atau dikirim lewat chat. Tanpa `MIDTRANS_SERVER_KEY`, pembayaran Midtrans
-  nonaktif dan alur QRIS manual lama tetap berjalan seperti semula; dengan
-  key terpasang, customer dapat memilih Virtual Account (BCA/BNI/BRI/
-  Permata/Mandiri) atau QRIS Midtrans, dan QRIS manual tetap tampil sebagai
-  cadangan.
+  atau dikirim lewat chat. Pembayaran customer hanya melalui payment
+  gateway Midtrans (tidak ada QRIS terpusat manual / unggah bukti transfer).
+  Tanpa `MIDTRANS_SERVER_KEY`, customer melihat pesan pembayaran sedang
+  disiapkan; dengan key terpasang, customer dapat memilih Virtual Account
+  (BCA/BNI/BRI/Permata/Mandiri) atau QRIS Midtrans pada detail pesanan.
   Di dashboard Midtrans (**Settings → Configuration**), isi **Payment
   Notification URL** dengan
   `https://meri-marketplace.vercel.app/api/payments/midtrans/notification`

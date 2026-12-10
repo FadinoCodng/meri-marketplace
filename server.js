@@ -615,8 +615,8 @@ function validImageUrl(v){const u=clean(v,1000);if(!u)return'';
 async function orderDetail(o){o.items=await qAll('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?',o.id);o.reviews=await qAll('SELECT * FROM reviews WHERE order_id=?',o.id);o.payments=await qAll('SELECT * FROM payments WHERE order_id=? ORDER BY id DESC',o.id);o.payment_attempts=await qAll('SELECT id,midtrans_order_id,order_id,stage,method,bank,amount,status,va_number,qr_string,qr_url,expiry_time,created_at,paid_at FROM payment_attempts WHERE order_id=? ORDER BY id DESC',o.id);try{o.history=JSON.parse(o.history||'[]')}catch{o.history=[]}const u=await qGet('SELECT name,email,phone FROM users WHERE id=?',o.user_id);o.user=u;return o}
 
 // --- Midtrans (Virtual Account + QRIS dinamis) ---
-// Server Key HANYA dari env MIDTRANS_SERVER_KEY; tanpa env ini fitur nonaktif
-// dan alur QRIS manual lama berjalan persis seperti semula. Mode produksi dari
+// Server Key HANYA dari env MIDTRANS_SERVER_KEY; tanpa env ini pembayaran
+// nonaktif dan customer melihat pesan pembayaran sedang disiapkan (tanpa QRIS manual). Mode produksi dari
 // MIDTRANS_IS_PRODUCTION=1/true; selain itu sandbox. MIDTRANS_API_BASE hanya
 // untuk pengujian lokal (mock), jangan diisi di produksi.
 const MIDTRANS_BANKS=['bca','bni','bri','permata','mandiri'];
@@ -745,7 +745,7 @@ async function api(req,res,pathname,query){
  if(method!=='GET'&&req.headers.origin){try{const oh=new URL(req.headers.origin).host;if(oh!==req.headers.host)return err(res,403,'Permintaan ditolak')}catch{return err(res,403,'Permintaan ditolak')}}
  try{
   if(pathname==='/api/settings'&&method==='GET'){const welcome=await welcomeVoucherInfo(null);
-   return send(res,200,{qris_image:await setting('qris_image'),initial_payment_hours:Number(await setting('initial_payment_hours','24')),settlement_grace_days:Number(await setting('settlement_grace_days','7')),
+   return send(res,200,{initial_payment_hours:Number(await setting('initial_payment_hours','24')),settlement_grace_days:Number(await setting('settlement_grace_days','7')),
    promo_banner:await setting('promo_banner_active')==='1'?{text:await setting('promo_banner_text'),link:await setting('promo_banner_link','#koleksi')}:null,
    google_enabled:googleConfigured(),email_reset_enabled:smtpConfigured(),midtrans_enabled:midtransEnabled(),
    welcome_voucher:welcome.active?{active:true,code:welcome.code,description:welcome.description}:null});}
@@ -1167,13 +1167,13 @@ async function api(req,res,pathname,query){
    catch(e){
     await qRun("UPDATE payment_attempts SET status='failed',raw_response=?,updated_at=? WHERE id=?",
      JSON.stringify({error:'Tidak dapat menghubungi Midtrans'}),now(),info.lastInsertRowid);
-    return err(res,502,'Tidak dapat menghubungi Midtrans. Coba lagi atau pakai QRIS manual.');}
+    return err(res,502,'Tidak dapat menghubungi Midtrans. Coba lagi beberapa saat.');}
    const body=resp.body||{};
    if(String(body.status_code)!=='201'){
     await qRun("UPDATE payment_attempts SET status='failed',raw_response=?,updated_at=? WHERE id=?",
      midtransRawSummary(body),now(),info.lastInsertRowid);
     logMidtransReject('Midtrans charge ditolak:',resp);
-    return err(res,502,'Tagihan Midtrans tidak dapat dibuat. Coba lagi atau pakai QRIS manual.');}
+    return err(res,502,'Tagihan Midtrans tidak dapat dibuat. Coba lagi beberapa saat.');}
    let vaNumber='';
    if(Array.isArray(body.va_numbers)&&body.va_numbers[0])vaNumber=String(body.va_numbers[0].va_number||'');
    if(body.permata_va_number)vaNumber=String(body.permata_va_number);
@@ -1211,6 +1211,7 @@ async function api(req,res,pathname,query){
    return send(res,200,{attempt:result.attempt,order:await orderDetail(await qGet('SELECT * FROM orders WHERE id=?',o.id))});
   }
   if((m=/^\/api\/orders\/(\d+)\/payments$/.exec(pathname))&&method==='POST'){if(!needUser())return;const o=await qGet('SELECT * FROM orders WHERE id=?',m[1]);if(!o||o.user_id!==user.id)return err(res,404,'Pesanan tidak ditemukan');
+   return err(res,410,'Pembayaran manual tidak lagi tersedia. Bayar melalui tagihan Midtrans (Virtual Account / QRIS) pada detail pesanan.');
    const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);const kind=fields.kind;
    let amount;if(kind==='initial'){if(o.status!=='awaiting_payment')return err(res,400,'Pembayaran awal tidak dapat diunggah pada status ini');
     if(o.initial_deadline&&new Date(o.initial_deadline).getTime()<Date.now())return err(res,400,'Batas pembayaran awal sudah terlewat');
@@ -1279,13 +1280,12 @@ async function api(req,res,pathname,query){
    if(pathname==='/api/admin/settings'&&method==='PUT'){const {fields,files}=parseMultipart(await readBody(req),req.headers['content-type']);
     if(fields.initial_payment_hours!==undefined)await setSetting('initial_payment_hours',int(fields.initial_payment_hours,1));
     if(fields.settlement_grace_days!==undefined)await setSetting('settlement_grace_days',int(fields.settlement_grace_days,0));
-    if(files.qris&&files.qris.data.length)await setSetting('qris_image',saveImage(files.qris,'qris'));
     if(fields.promo_banner_text!==undefined)await setSetting('promo_banner_text',clean(fields.promo_banner_text,200));
     if(fields.promo_banner_link!==undefined){const link=clean(fields.promo_banner_link,300);
      if(link&&!(link.startsWith('#')||link.startsWith('https://')))return err(res,400,'Tautan banner harus halaman toko (#...) atau https://');
      await setSetting('promo_banner_link',link||'#koleksi')}
     if(fields.promo_banner_active!==undefined)await setSetting('promo_banner_active',fields.promo_banner_active==='1'?'1':'0');
-    return send(res,200,{qris_image:await setting('qris_image'),initial_payment_hours:Number(await setting('initial_payment_hours')),settlement_grace_days:Number(await setting('settlement_grace_days')),
+    return send(res,200,{midtrans_enabled:midtransEnabled(),initial_payment_hours:Number(await setting('initial_payment_hours')),settlement_grace_days:Number(await setting('settlement_grace_days')),
      promo_banner:await setting('promo_banner_active')==='1'?{text:await setting('promo_banner_text'),link:await setting('promo_banner_link','#koleksi')}:null,
      promo_banner_text:await setting('promo_banner_text'),promo_banner_link:await setting('promo_banner_link','#koleksi'),promo_banner_active:await setting('promo_banner_active')==='1'})}
    if((m=/^\/api\/admin\/payments\/(\d+)\/(verify|reject)$/.exec(pathname))&&method==='POST'){const pay=await qGet('SELECT * FROM payments WHERE id=?',m[1]);if(!pay||pay.status!=='pending')return err(res,404,'Pembayaran pending tidak ditemukan');
@@ -1296,7 +1296,7 @@ async function api(req,res,pathname,query){
     if(m[2]==='reject'){await qRun("UPDATE payments SET status='rejected',note=?,reviewed_at=? WHERE id=?",clean(b.note,500),now(),pay.id);
      const back=pay.kind==='initial'?'awaiting_payment':(o.status==='proof_uploaded'?'awaiting_settlement':o.status);
      await qRun('UPDATE orders SET status=?,history=?,updated_at=? WHERE id=?',back,history(o,'Bukti '+(pay.kind==='initial'?'pembayaran awal':'pelunasan')+' ditolak: '+clean(b.note,200)),now(),o.id);
-     await notify(o.user_id,'Bukti pembayaran ditolak','Pesanan '+o.code+': '+clean(b.note,200)+' Silakan unggah ulang.','#orders');}
+     await notify(o.user_id,'Bukti pembayaran ditolak','Pesanan '+o.code+': '+clean(b.note,200)+' Silakan bayar melalui tagihan Midtrans pada detail pesanan.','#orders');}
     else{await qRun("UPDATE payments SET status='verified',note=?,reviewed_at=? WHERE id=?",clean(b.note,500),now(),pay.id);
      let st,event;if(pay.kind==='initial'){st=o.remaining>0?'verified':'paid_in_full';event=o.remaining>0?'Pembayaran awal terverifikasi, pesanan siap diproses/ditenun':'Pembayaran terverifikasi dan lunas'}
      else{st='paid_in_full';event='Pelunasan terverifikasi, pesanan lunas'}

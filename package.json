@@ -1,5 +1,5 @@
 {
-  "description": "Marketplace Meri Songket Ready & PO dengan DP bebas dan QRIS terpusat",
+  "description": "Marketplace Meri Songket Ready & PO dengan DP bebas dan pembayaran Midtrans",
   "engines": {
     "node": "24.x"
   },
