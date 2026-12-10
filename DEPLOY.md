@@ -49,11 +49,18 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   `https://meri-marketplace.vercel.app`, dipakai untuk redirect URI Google. Bila kosong, alamat diambil dari request.
 - **Payment gateway Midtrans (Virtual Account + QRIS dinamis):**
   `MIDTRANS_SERVER_KEY` (Server Key dari dashboard Midtrans — sandbox dulu
-  untuk uji coba, produksi setelah verifikasi selesai) dan
+  untuk uji coba, produksi setelah verifikasi selesai),
+  `MIDTRANS_SIGNATURE_SECRET_KEY` (Signature Secret Key terpisah untuk
+  memverifikasi `signature_key` notifikasi dan respons API Midtrans), dan
   `MIDTRANS_IS_PRODUCTION` (`false` untuk sandbox, `true` untuk produksi).
-  Pasang keduanya di **Environment Variables** Vercel (Production dan Preview),
-  lalu redeploy. Server Key adalah rahasia: jangan ditulis di kode, GitHub,
-  atau dikirim lewat chat. Pembayaran customer hanya melalui payment
+  Pak perlu menyalin Signature Secret Key dari dashboard Midtrans sandbox
+  **Settings → Access Keys** (klik ikon mata untuk menampilkannya) ke
+  Environment Variable Vercel `MIDTRANS_SIGNATURE_SECRET_KEY` untuk
+  **Production**, lalu redeploy. Bila env itu kosong, verifikasi signature
+  fallback memakai Server Key (kompatibilitas lama).
+  Pasang semuanya di **Environment Variables** Vercel (Production dan Preview),
+  lalu redeploy. Server Key dan Signature Secret Key adalah rahasia: jangan
+  ditulis di kode, GitHub, atau dikirim lewat chat. Pembayaran customer hanya melalui payment
   gateway Midtrans (tidak ada QRIS terpusat manual / unggah bukti transfer).
   Tanpa `MIDTRANS_SERVER_KEY`, customer melihat pesan pembayaran sedang
   disiapkan; dengan key terpasang, customer dapat memilih Virtual Account

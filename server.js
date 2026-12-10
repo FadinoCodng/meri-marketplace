@@ -619,12 +619,17 @@ async function orderDetail(o){o.items=await qAll('SELECT oi.*,p.image FROM order
 // nonaktif dan customer melihat pesan pembayaran sedang disiapkan (tanpa QRIS manual). Mode produksi dari
 // MIDTRANS_IS_PRODUCTION=1/true; selain itu sandbox. MIDTRANS_API_BASE hanya
 // untuk pengujian lokal (mock), jangan diisi di produksi.
+// Signature Secret Key terpisah dari env MIDTRANS_SIGNATURE_SECRET_KEY dipakai
+// memverifikasi signature_key notifikasi/respons Midtrans
+// (SHA512 order_id+status_code+gross_amount+SignatureSecretKey); bila env itu
+// kosong, fallback ke Server Key (kompatibilitas lama).
 const MIDTRANS_BANKS=['bca','bni','bri','permata','mandiri'];
 function midtransConfig(){
  const key=String(process.env.MIDTRANS_SERVER_KEY||'').trim();
+ const signatureKey=String(process.env.MIDTRANS_SIGNATURE_SECRET_KEY||'').trim()||key;
  const prod=['1','true'].includes(String(process.env.MIDTRANS_IS_PRODUCTION||'').trim().toLowerCase());
  const override=String(process.env.MIDTRANS_API_BASE||'').trim().replace(/\/+$/,'');
- return{key,production:prod,base:override||(prod?'https://api.midtrans.com':'https://api.sandbox.midtrans.com')};
+ return{key,signatureKey,production:prod,base:override||(prod?'https://api.midtrans.com':'https://api.sandbox.midtrans.com')};
 }
 function midtransEnabled(){return !!midtransConfig().key}
 function midtransSignature(orderId,statusCode,grossAmount,key){
@@ -730,7 +735,7 @@ function verifyMidtransPayload(payload){
  const gross=payload.gross_amount===undefined?'':String(payload.gross_amount);
  const sig=String(payload.signature_key||'').toLowerCase();
  if(!orderId||!statusCode||!gross||!sig)return{ok:false,code:400,error:'Notifikasi tidak lengkap'};
- const expected=midtransSignature(orderId,statusCode,gross,cfg.key);
+ const expected=midtransSignature(orderId,statusCode,gross,cfg.signatureKey);
  if(sig.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))
   return{ok:false,code:403,error:'Tanda tangan notifikasi tidak valid'};
  return{ok:true,orderId,gross};
