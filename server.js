@@ -315,31 +315,33 @@ async function claimWelcomeVoucher(user,opts={}){
 }
 async function voucherDiscount(code,subtotal,shippingCost,opts={}){
  if(!code)return{discount:0,voucher:null};
- const fail=()=>{throw new Error('Kode kupon tidak dapat digunakan')};
+ const fail=msg=>{throw new Error(msg||'Kode kupon tidak dapat digunakan')};
  const v=await qGet('SELECT * FROM vouchers WHERE code=?',String(code).trim().toUpperCase());
- if(!v||!v.active)fail();
+ if(!v)fail('Kode kupon tidak ditemukan');
+ if(!v.active)fail('Kupon ini belum aktif');
  // Kode welcome hanya untuk akun yang benar-benar sudah mengklaimnya.
  const welcomeCode=(await setting('welcome_voucher_code','SELAMATDATANG10')||'').trim().toUpperCase();
  if(welcomeCode&&v.code===welcomeCode){
-  if(!opts.userId)fail();
-  if(!await qGet('SELECT id FROM user_vouchers WHERE user_id=? AND voucher_id=?',opts.userId,v.id))fail();
+  if(!opts.userId)fail('Masuk untuk memakai voucher akun baru');
+  if(!await qGet('SELECT id FROM user_vouchers WHERE user_id=? AND voucher_id=?',opts.userId,v.id))fail('Voucher akun baru belum diklaim. Klaim dulu di Akun Saya');
  }
  const t=Date.now();
- if(v.starts_at&&new Date(v.starts_at).getTime()>t)fail();
- if(v.ends_at&&new Date(v.ends_at).getTime()<t)fail();
- if(v.usage_limit>0&&v.used_count>=v.usage_limit)fail();
+ if(v.starts_at&&new Date(v.starts_at).getTime()>t)fail('Kupon ini belum berlaku');
+ if(v.ends_at&&new Date(v.ends_at).getTime()<t)fail('Kupon ini sudah kedaluwarsa');
+ if(v.usage_limit>0&&v.used_count>=v.usage_limit)fail('Kuota kupon ini sudah habis');
  if(opts.userId&&v.per_user_limit>0){
   const used=(await qGet('SELECT COUNT(*) c FROM voucher_redemptions WHERE voucher_id=? AND user_id=? AND released=0',v.id,opts.userId)).c;
-  if(used>=v.per_user_limit)fail();}
+  if(used>=v.per_user_limit)fail('Kupon ini sudah pernah Anda gunakan');}
  const eligible=v.applies_to==='ready'?(opts.readyTotal??subtotal):v.applies_to==='po'?(opts.poTotal??subtotal):subtotal;
- if(eligible<=0||eligible<v.min_spend)fail();
+ if(eligible<=0)fail(v.applies_to==='po'?'Kupon ini khusus produk Pre-Order':'Kupon ini khusus produk Ready');
+ if(eligible<v.min_spend)fail('Belanja belum mencapai minimum kupon Rp'+Number(v.min_spend).toLocaleString('id-ID'));
  let d=0;
  if(v.type==='percent')d=Math.floor(eligible*v.value/100);
  else if(v.type==='nominal')d=v.value;
  else if(v.type==='free_shipping')d=shippingCost;
  if(v.max_discount>0)d=Math.min(d,v.max_discount);
  d=Math.max(0,Math.min(d,subtotal+shippingCost));
- if(d<=0)fail();
+ if(d<=0)fail('Kupon ini tidak memberi diskon untuk pesanan ini');
  return{discount:d,voucher:v};
 }
 async function activeFlashFor(productId){
