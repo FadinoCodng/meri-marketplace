@@ -4,8 +4,9 @@
    Struktur mengikuti songket asli: customer menentukan jenis kain
    dulu (Balapak Penuh atau Motif Tabur, tidak bisa digabungkan),
    lalu mengisi Tumpal/Pucuk Atas, Tumpal/Pucuk Bawah, Tepi Kiri,
-   Tepi Kanan, dan Badan Kain. Motif contoh digambar prosedural
-   (SVG pattern) dari pattern_key. Desain lama 7 zona tetap bisa
+   Tepi Kanan, dan Badan Kain. Tiga motif balapak memakai tekstur
+   foto motif asli Pak; motif lain digambar prosedural (SVG pattern)
+   dari pattern_key, dan admin bisa mengunggah foto motif sendiri. Desain lama 7 zona tetap bisa
    dibuka/dirender dan dikonversi saat diedit. Harga final PO
    selalu dihitung ulang server saat checkout.
    ============================================================ */
@@ -18,12 +19,30 @@ const ST_TYPES=[
   descId:'Motif bertabur di atas warna dasar badan kain, lebih ringan dan lapang.',
   descEn:'Motifs scattered over the body base colour, lighter and airier.'}];
 const ST_TYPE_LABEL=k=>{const t=ST_TYPES.find(x=>x.key===k);return t?ST_T(t.id,t.en):k};
+/* Geometri zona mengikuti proporsi foto kain asli Pak: lajur tepi lebar,
+   tumpal setinggi ~42% lebar badan di kedua ujung. */
 const ST_ZONES=[
- {key:'tumpal_atas',id:'Tumpal/Pucuk Atas',en:'Top Tumpal/Pucuk',purpose:'tumpal',x:72,y:0,w:496,h:170},
- {key:'tumpal_bawah',id:'Tumpal/Pucuk Bawah',en:'Bottom Tumpal/Pucuk',purpose:'tumpal',x:72,y:750,w:496,h:170},
- {key:'tepi_kiri',id:'Tepi Kiri',en:'Left Border',purpose:'tepi',x:0,y:0,w:72,h:920},
- {key:'tepi_kanan',id:'Tepi Kanan',en:'Right Border',purpose:'tepi',x:568,y:0,w:72,h:920},
- {key:'badan',id:'Badan Kain',en:'Cloth Body',purpose:null,x:72,y:170,w:496,h:580}];
+ {key:'tumpal_atas',id:'Tumpal/Pucuk Atas',en:'Top Tumpal/Pucuk',purpose:'tumpal',x:90,y:0,w:460,h:195},
+ {key:'tumpal_bawah',id:'Tumpal/Pucuk Bawah',en:'Bottom Tumpal/Pucuk',purpose:'tumpal',x:90,y:725,w:460,h:195},
+ {key:'tepi_kiri',id:'Tepi Kiri',en:'Left Border',purpose:'tepi',x:0,y:0,w:90,h:920},
+ {key:'tepi_kanan',id:'Tepi Kanan',en:'Right Border',purpose:'tepi',x:550,y:0,w:90,h:920},
+ {key:'badan',id:'Badan Kain',en:'Cloth Body',purpose:null,x:90,y:195,w:460,h:530}];
+/* Tekstur foto motif asli Pak (tile mirror-seamless dari foto tumpal, tepi,
+   dan badan balapak) untuk tiga motif peniru foto. Tile disematkan sebagai
+   data URI base64 di public/studio-textures.js (dimuat sebelum file ini)
+   karena jalur push hanya menerima file teks; image_url bawaan
+   /img/studio/... di database dipetakan ke data URI itu di sini. Foto
+   unggahan admin (URL lain) diteruskan apa adanya. Ukuran tile dalam
+   satuan SVG dipilih menyerupai skala motif pada kain asli. */
+const stTextureSrc=url=>(globalThis.STUDIO_TEXTURE_DATA||{})[url]||url;
+const ST_TEXTURE_URLS={
+ '/img/studio/badan-balapak-foto.jpg':'balapak-pandai-sikek',
+ '/img/studio/tumpal-foto.jpg':'tumpal-pucuk-bunga',
+ '/img/studio/tepi-foto.jpg':'tepi-balapak'};
+const ST_TEXTURES={
+ 'balapak-pandai-sikek':{src:stTextureSrc('/img/studio/badan-balapak-foto.jpg'),w:460,h:530},
+ 'tumpal-pucuk-bunga':{src:stTextureSrc('/img/studio/tumpal-foto.jpg'),w:394,h:195},
+ 'tepi-balapak':{src:stTextureSrc('/img/studio/tepi-foto.jpg'),w:90,h:164}};
 const ST_ZONE_LABEL=k=>{const z=ST_ZONES.find(x=>x.key===k);return z?ST_T(z.id,z.en):k};
 const ST_PURPOSES=[
  {key:'tumpal',id:'Motif Tumpal/Pucuk',en:'Tumpal/Pucuk Motif'},
@@ -168,7 +187,16 @@ function stLuminance(hex){
    tetap benar walau motif diubah admin. Desain lama 7 zona dirender
    dengan geometri lamanya. */
 function stClothDefs(uid,makau){
- return [`<linearGradient id="${uid}-metal" x1="0" y1="0" x2="1" y2="1">${stMetalStops(makau)}</linearGradient>`,
+ /* Pewarnaan makau di atas tekstur foto: silver mengdesaturasi rona emas,
+    tembaga menggeser rona ke merah-tembaga, gold mempertahankan foto.
+    Tekstur benang asli tetap terlihat. */
+ const texFilter=makau==='silver'
+  ?`<feColorMatrix type="saturate" values="0.12"/><feComponentTransfer><feFuncR type="linear" slope="1.06" intercept="0.03"/><feFuncG type="linear" slope="1.06" intercept="0.03"/><feFuncB type="linear" slope="1.09" intercept="0.04"/></feComponentTransfer>`
+  :makau==='tembaga'
+  ?`<feColorMatrix type="hueRotate" values="-16"/><feColorMatrix type="saturate" values="1.18"/>`
+  :`<feColorMatrix type="saturate" values="1.04"/>`;
+ return [`<filter id="${uid}-tex" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">${texFilter}</filter>`,
+  `<linearGradient id="${uid}-metal" x1="0" y1="0" x2="1" y2="1">${stMetalStops(makau)}</linearGradient>`,
   `<linearGradient id="${uid}-fold" x1="0" y1="0" x2="1" y2="0">
    <stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".14" stop-color="#fff" stop-opacity=".10"/>
    <stop offset=".30" stop-color="#000" stop-opacity=".16"/><stop offset=".48" stop-color="#fff" stop-opacity=".07"/>
@@ -185,6 +213,54 @@ function stClothDefs(uid,makau){
 function stSelPattern(sel){
  const m=sel?stMotif(sel.motif_id):null;
  return sel?(sel.pattern_key||(m?m.pattern_key:'pucuk-rebung')):null;
+}
+/* Tekstur foto untuk pilihan zona: foto unggahan admin (image_url pada motif
+   atau snapshot) menang; image_url bawaan /img/studio/... dipetakan ke
+   data URI tekstur foto Pak; bila kosong, tiga pola peniru foto memakai
+   tile foto asli Pak. */
+function stSelTexture(sel){
+ if(!sel)return null;
+ const m=stMotif(sel.motif_id);
+ const url=sel.image_url||(m&&m.image_url)||'';
+ if(url&&ST_TEXTURE_URLS[url])return ST_TEXTURES[ST_TEXTURE_URLS[url]];
+ if(url)return{src:url,custom:true};
+ return ST_TEXTURES[stSelPattern(sel)]||null;
+}
+function stMotifTexture(m){
+ if(!m)return null;
+ if(m.image_url&&ST_TEXTURE_URLS[m.image_url])
+  return ST_TEXTURES[ST_TEXTURE_URLS[m.image_url]];
+ if(m.image_url)return{src:m.image_url,custom:true};
+ return ST_TEXTURES[m.pattern_key]||null;
+}
+/* Isi zona dengan tile tekstur foto berulang (mirror-seamless), tumpal bawah
+   dan tepi kanan bercermin, lalu rona warna motif/dasar pilihan customer
+   sebagai lapisan blend halus di atas tekstur benang asli. */
+function stTextureZone(z,sel,design,defs,pid,uid){
+ const tex=stSelTexture(sel);
+ const tw=tex.w||(z.key.startsWith('tepi')?z.w:z.key.startsWith('tumpal')?230:300);
+ const th=tex.h||(z.key.startsWith('tepi')?180:z.key.startsWith('tumpal')?z.h:300);
+ defs.push(`<clipPath id="${pid}-texclip"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}"/></clipPath>`);
+ /* Tekstur data URI hanya disematkan sekali per kain di <defs>, tile
+    berikutnya memakai <use> agar DOM tidak membengkak di mobile. */
+ const texIds=defs._texIds||(defs._texIds={});
+ const texKey=(sel.image_url||stSelPattern(sel)||tex.src.slice(0,64))+':'+tw+'x'+th;
+ if(!texIds[texKey]){
+  texIds[texKey]=uid+'-teximg'+Object.keys(texIds).length;
+  defs.push(`<image id="${texIds[texKey]}" href="${esc(tex.src)}" width="${tw}" height="${th}" preserveAspectRatio="none"/>`);
+ }
+ const flipX=z.key==='tepi_kanan',flipY=z.key==='tumpal_bawah';
+ let tiles='';
+ for(let ty=z.y;ty<z.y+z.h;ty+=th)
+  for(let tx=z.x;tx<z.x+z.w;tx+=tw){
+   const tr=flipX||flipY
+    ?` transform="translate(${flipX?tx+tw:tx} ${flipY?ty+th:ty}) scale(${flipX?-1:1} ${flipY?-1:1})"`:'';
+   tiles+=`<use href="#${texIds[texKey]}" x="${flipX||flipY?0:tx}" y="${flipX||flipY?0:ty}"
+     filter="url(#${uid}-tex)"${tr}/>`;
+  }
+ return `<g clip-path="url(#${pid}-texclip)">${tiles}
+  <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${esc(sel.color)}" opacity=".13" style="mix-blend-mode:multiply"/>
+  <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${esc(design.base_color)}" opacity=".10" style="mix-blend-mode:soft-light"/></g>`;
 }
 /* ---------- pola balapak penuh meniru foto songket asli Pak ----------
    Dasar marun dengan makau rapat sehingga kain tampak keemasan; badan
@@ -431,6 +507,7 @@ function designClothSVG(design,opts={}){
    return t;
   }
   const pattern=stSelPattern(sel),pid=uid+'-'+z.key;
+  if(stSelTexture(sel))return stTextureZone(z,sel,design,defs,pid,uid);
   if((z.key==='tumpal_atas'||z.key==='tumpal_bawah')&&pattern==='tumpal-pucuk-bunga')
    return stTumpalBunga(z,sel,metal,design.base_color,defs,pid,z.key==='tumpal_atas');
   if((z.key==='tepi_kiri'||z.key==='tepi_kanan')&&pattern==='tepi-balapak')
@@ -518,7 +595,9 @@ function designClothSVGLegacy(design,opts={}){
   const sel=design.zones?design.zones[z.key]:null;
   const labelFill=stLuminance(design.base_color)>.55?'rgba(20,16,10,.75)':'rgba(255,248,230,.85)';
   let inner='';
-  if(sel){
+  if(sel&&stSelTexture(sel)){
+   inner=stTextureZone(z,sel,design,defs,uid+'-'+z.key,uid);
+  }else if(sel){
    const pid=uid+'-'+z.key;
    defs.push(`<pattern id="${pid}" width="${z.tile}" height="${z.tile}" patternUnits="userSpaceOnUse"
      patternTransform="scale(${z.tile/56})">${stPatternInner(stSelPattern(sel),sel.color,`url(#${uid}-metal)`)}</pattern>`);
@@ -545,6 +624,13 @@ function designClothSVGLegacy(design,opts={}){
 }
 function stSwatchSVG(motif,makau,color){
  const uid='sw'+(++stUid);
+ const tex=stMotifTexture(motif);
+ if(tex){
+  const f=makau==='silver'?'saturate(.12) brightness(1.08)':makau==='tembaga'?'hue-rotate(-16deg) saturate(1.18)':'saturate(1.04)';
+  return `<svg class="st-swatch" viewBox="0 0 56 56" aria-hidden="true">
+   <image href="${esc(tex.src)}" width="56" height="56" preserveAspectRatio="xMidYMid slice" style="filter:${f}"/>
+   <rect width="56" height="56" fill="${esc(color||'#a83232')}" opacity=".13" style="mix-blend-mode:multiply"/></svg>`;
+ }
  return `<svg class="st-swatch" viewBox="0 0 56 56" aria-hidden="true"><defs>
   <linearGradient id="${uid}-m" x1="0" y1="0" x2="1" y2="1">${stMetalStops(makau)}</linearGradient></defs>
   <rect width="56" height="56" fill="#241c15"/>${stPatternInner(motif.pattern_key,color||'#a83232',`url(#${uid}-m)`)}</svg>`;
@@ -644,8 +730,8 @@ async function renderStudio(params){
     <div class="st-makau" id="stMakau"></div></div>
    <div class="st-block"><h3>${ST_T('Ringkasan Desain','Design Summary')}</h3>
     <div id="stSummary"></div><div id="stPrice"></div>
-    <p class="muted st-note">${ST_T('Motif dan harga bertanda contoh — akan diganti motif dan harga asli Meri Songket. Harga final dihitung server saat checkout.',
-     'Motifs and prices are marked as examples — they will be replaced with real Meri Songket motifs and prices. The final price is calculated by the server at checkout.')}</p>
+    <p class="muted st-note">${ST_T('Motif balapak, tumpal, dan tepi bertanda Foto Asli memakai tekstur foto songket asli Meri Songket. Harga bertanda contoh akan diganti harga asli; harga final dihitung server saat checkout.',
+     'Balapak, tumpal, and border motifs marked Real Photo use texture from real Meri Songket cloth photos. Example prices will be replaced with real prices; the final price is calculated by the server at checkout.')}</p>
    </div>
    <div class="st-block"><h3>${ST_T('Simpan & Bagikan','Save & Share')}</h3>
     <label>${ST_T('Nama desain','Design name')}
@@ -731,7 +817,7 @@ function stDraw(changedZone){
   +`<div class="st-motif-grid">${allowed.map(m=>`
    <button type="button" class="st-motif${current&&current.motif_id===m.id?' active':''}" data-st-motif="${m.id}">
     ${stSwatchSVG(m,stDesign.makau,current&&current.motif_id===m.id?current.color:stColor)}
-    <b>${esc(m.name)}</b>${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
+    <b>${esc(m.name)}</b>${stMotifTexture(m)?`<span class="st-chip">${ST_T('Foto Asli','Real Photo')}</span>`:''}${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
     <small>${esc(ST_T(ST_COMPLEXITY[m.complexity][0],ST_COMPLEXITY[m.complexity][1]))}
      · +${rp(m.price_add)} · +${m.days_add} ${ST_T('hari','days')}</small>
    </button>`).join('')||(purpose?`<p class="muted">${ST_T('Belum ada motif untuk zona ini.','No motifs for this zone yet.')}</p>`:'')}</div>`;
@@ -940,7 +1026,13 @@ async function renderAdminStudio(body){
     <label>${ST_T('Tambahan harga (Rp)','Extra price (Rp)')}<input class="field" name="price_add" type="number" min="0" required value="0"></label>
     <label>${ST_T('Tambahan hari penenunan','Extra weaving days')}<input class="field" name="days_add" type="number" min="0" required value="0"></label>
     <label>${ST_T('Urutan tampil','Display order')}<input class="field" name="sort" type="number" min="0" value="0"></label>
+    <label>${ST_T('Foto motif asli (tekstur zona)','Real motif photo (zone texture)')}
+     <input class="field" name="image_file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+    <label>${ST_T('atau URL foto motif','or motif photo URL')}
+     <input class="field" name="image_url" maxlength="1000" placeholder="/img/studio/… atau https://…"></label>
    </div>
+   <p class="muted">${ST_T('Foto motif yang diunggah dipakai sebagai tekstur berulang pada zona sesuai peruntukan motif, menggantikan pola prosedural. Kosongkan untuk memakai pola prosedural / tekstur foto bawaan. Foto tegak lurus dan dekat memberi hasil paling nyata.',
+    'An uploaded motif photo is used as a repeating texture in zones matching the motif purpose, replacing the procedural pattern. Leave empty to use the procedural pattern / built-in photo texture. Straight-on close-up photos look most real.')}</p>
    <fieldset class="st-admin-zones"><legend>${ST_T('Peruntukan motif','Motif purpose')}</legend>
     ${ST_PURPOSES.map(z=>`<label class="check-row"><input type="checkbox" name="zone_${z.key}"> ${esc(ST_PURPOSE_LABEL(z.key))}</label>`).join('')}
    </fieldset>
@@ -955,7 +1047,7 @@ async function renderAdminStudio(body){
    <th>${ST_T('Peruntukan','Purpose')}</th><th>${ST_T('Status','Status')}</th><th></th></tr></thead>
   <tbody>${d.motifs.map(m=>`<tr>
    <td><span class="st-admin-swatch">${stSwatchSVG(m,'gold')}</span> <b>${esc(m.name)}</b>
-    ${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}<br><small class="muted">${esc(m.pattern_key)}</small></td>
+    ${stMotifTexture(m)?`<span class="st-chip">${ST_T('Foto Asli','Real Photo')}</span>`:''}${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}<br><small class="muted">${esc(m.pattern_key)}${m.image_url?' · '+esc(m.image_url):''}</small></td>
    <td>${esc(ST_T(ST_COMPLEXITY[m.complexity][0],ST_COMPLEXITY[m.complexity][1]))}</td>
    <td>${rp(m.price_add)}</td><td>${m.days_add}</td>
    <td><small>${(m.purposes||m.zones).map(z=>esc(ST_PURPOSE_LABEL(z))).join(', ')}</small></td>
@@ -998,13 +1090,18 @@ async function renderAdminStudio(body){
  const motifForm=$('#stMotifForm');
  motifForm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
   const id=fd.get('id');
-  const payload={name:fd.get('name'),pattern_key:fd.get('pattern_key'),
-   complexity:fd.get('complexity'),price_add:Number(fd.get('price_add')),
-   days_add:Number(fd.get('days_add')),sort:Number(fd.get('sort')||0),
-   zones:ST_PURPOSES.filter(z=>fd.get('zone_'+z.key)).map(z=>z.key),
-   active:!!fd.get('active'),is_example:!!fd.get('is_example')};
+  const body=new FormData();
+  body.append('name',fd.get('name'));body.append('pattern_key',fd.get('pattern_key'));
+  body.append('complexity',fd.get('complexity'));body.append('price_add',fd.get('price_add'));
+  body.append('days_add',fd.get('days_add'));body.append('sort',fd.get('sort')||'0');
+  body.append('zones',JSON.stringify(ST_PURPOSES.filter(z=>fd.get('zone_'+z.key)).map(z=>z.key)));
+  body.append('active',fd.get('active')?'1':'0');
+  body.append('is_example',fd.get('is_example')?'1':'0');
+  body.append('image_url',fd.get('image_url')||'');
+  const imgFile=fd.get('image_file');
+  if(imgFile&&imgFile.size)body.append('image',imgFile);
   try{await api(id?'/api/admin/studio/motifs/'+id:'/api/admin/studio/motifs',
-   {method:id?'PUT':'POST',body:JSON.stringify(payload)});
+   {method:id?'PUT':'POST',body});
    toast(ST_T('Motif disimpan.','Motif saved.'));renderAdmin()}
   catch(x){toast(x.message)}};
  $('#stMotifReset').onclick=()=>{motifForm.reset();motifForm.elements.id.value=''};
@@ -1013,7 +1110,8 @@ async function renderAdminStudio(body){
   const f=motifForm;f.elements.id.value=m.id;f.elements.name.value=m.name;
   f.elements.pattern_key.value=m.pattern_key;f.elements.complexity.value=m.complexity;
   f.elements.price_add.value=m.price_add;f.elements.days_add.value=m.days_add;
-  f.elements.sort.value=m.sort;f.elements.active.checked=m.active;
+  f.elements.sort.value=m.sort;f.elements.image_url.value=m.image_url||'';
+  f.elements.image_file.value='';f.elements.active.checked=m.active;
   f.elements.is_example.checked=m.is_example;
   ST_PURPOSES.forEach(z=>{f.elements['zone_'+z.key].checked=(m.purposes||m.zones).includes(z.key)});
   f.scrollIntoView({behavior:stReducedMotion()?'auto':'smooth',block:'start'});

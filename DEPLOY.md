@@ -116,3 +116,27 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   dasar marun + makau gold. Warna motif/dasar dan makau tetap mengikuti
   pilihan customer. Migrasi `studio_v3_seeded` menambah motif contoh itu
   ke database lama tanpa menimpa motif/templat buatan admin.
+- Tiga motif peniru foto kini memakai **tekstur foto motif asli Pak**:
+  tile mirror-seamless (dari foto dekat tumpal dan tepi; tile badan disusun
+  dari foto dekat motif badan Pak — pita kisi belah ketupat makau, pita
+  bunga di dasar marun, dan pita motif geometris berulang seperti susunan
+  kain penuh, seamless 620×714) disematkan sebagai data URI base64 dalam
+  file teks `public/studio-textures.js` (dimuat `index.html` sebelum
+  `studio.js`), karena jalur push yang tersedia hanya menerima file teks
+  UTF-8 dan tile JPG biner terpisah ditolak. Tile tumpal/tepi
+  dioptimalkan ke 70% ukuran asal, semua JPEG kualitas 76 (total file
+  ±488 KB). `image_url` bawaan
+  `/img/studio/badan-balapak-foto.jpg`, `/img/studio/tumpal-foto.jpg`, dan
+  `/img/studio/tepi-foto.jpg` yang ter-seed di database dipetakan frontend
+  ke data URI itu; tidak ada file biner tile terpisah di paket deploy.
+  Tekstur mengisi zona tumpal dua ujung (bercermin), tepi kiri-kanan
+  (bercermin), dan badan balapak. Pilihan makau silver/tembaga mengubah
+  rona metalik tekstur lewat filter, warna motif/dasar memberi rona blend
+  halus; tekstur benang asli tetap terlihat. Migrasi `studio_v4_seeded`
+  memasang `image_url` tile foto ke tiga motif contoh itu di database lama
+  tanpa menimpa motif buatan admin. Admin juga bisa mengunggah foto motif
+  sendiri di CRUD motif Studio (atau mengisi URL foto); foto itu dipakai
+  sebagai tekstur berulang zona sesuai peruntukan motif dan ikut terkunci
+  di snapshot pesanan/lembar produksi. Catatan: unggahan admin di Vercel
+  demo masih ephemeral seperti unggahan lain; tekstur foto bawaan permanen
+  karena ikut paket deploy sebagai data URI di `public/studio-textures.js`.

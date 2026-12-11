@@ -99,7 +99,7 @@ const PG_DDL=[
 `CREATE TABLE IF NOT EXISTS password_resets(token_hash TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at TEXT NOT NULL,used_at TEXT,created_at TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0)`,
 `CREATE TABLE IF NOT EXISTS user_vouchers(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,voucher_id INTEGER NOT NULL,claimed_at TEXT NOT NULL,UNIQUE(user_id,voucher_id))`,
 `CREATE TABLE IF NOT EXISTS payment_attempts(id SERIAL PRIMARY KEY,midtrans_order_id TEXT UNIQUE NOT NULL,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,stage TEXT NOT NULL,method TEXT NOT NULL,bank TEXT DEFAULT '',amount INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',va_number TEXT DEFAULT '',qr_string TEXT DEFAULT '',qr_url TEXT DEFAULT '',expiry_time TEXT,transaction_id TEXT DEFAULT '',raw_response TEXT DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL,paid_at TEXT)`,
-`CREATE TABLE IF NOT EXISTS motifs(id SERIAL PRIMARY KEY,name TEXT NOT NULL,pattern_key TEXT NOT NULL,complexity TEXT NOT NULL DEFAULT 'sedang',price_add INTEGER NOT NULL DEFAULT 0,days_add INTEGER NOT NULL DEFAULT 0,zones_json TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS motifs(id SERIAL PRIMARY KEY,name TEXT NOT NULL,pattern_key TEXT NOT NULL,complexity TEXT NOT NULL DEFAULT 'sedang',price_add INTEGER NOT NULL DEFAULT 0,days_add INTEGER NOT NULL DEFAULT 0,zones_json TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,image_url TEXT DEFAULT '')`,
 `CREATE TABLE IF NOT EXISTS studio_templates(id SERIAL PRIMARY KEY,name TEXT NOT NULL,description TEXT DEFAULT '',design_json TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL)`,
 `CREATE TABLE IF NOT EXISTS saved_designs(id SERIAL PRIMARY KEY,user_id INTEGER NOT NULL,name TEXT NOT NULL,design_json TEXT NOT NULL,share_token TEXT UNIQUE,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`];
 async function initDb(){
@@ -110,6 +110,7 @@ async function initDb(){
   await pgPool.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS compare_at_price INTEGER');
   await pgPool.query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS design_snapshot TEXT');
   await pgPool.query('ALTER TABLE order_items ADD COLUMN IF NOT EXISTS design_id INTEGER');
+  await pgPool.query("ALTER TABLE motifs ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT ''");
   await pgPool.query('ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0');
   await pgPool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_unique ON users(google_sub) WHERE google_sub IS NOT NULL AND google_sub<>''");
   await pgPool.query('UPDATE orders SET grand_total=total WHERE grand_total=0');
@@ -166,9 +167,10 @@ async function initDb(){
   // --- Studio Motif Meri: motif, templat, desain tersimpan, snapshot desain di pesanan ---
   addCol('order_items','design_snapshot','TEXT');
   addCol('order_items','design_id','INTEGER');
-  sqliteDb.exec(`CREATE TABLE IF NOT EXISTS motifs(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,pattern_key TEXT NOT NULL,complexity TEXT NOT NULL DEFAULT 'sedang',price_add INTEGER NOT NULL DEFAULT 0,days_add INTEGER NOT NULL DEFAULT 0,zones_json TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
+  sqliteDb.exec(`CREATE TABLE IF NOT EXISTS motifs(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,pattern_key TEXT NOT NULL,complexity TEXT NOT NULL DEFAULT 'sedang',price_add INTEGER NOT NULL DEFAULT 0,days_add INTEGER NOT NULL DEFAULT 0,zones_json TEXT NOT NULL DEFAULT '[]',active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,image_url TEXT DEFAULT '');
   CREATE TABLE IF NOT EXISTS studio_templates(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,description TEXT DEFAULT '',design_json TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,is_example INTEGER NOT NULL DEFAULT 1,sort INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS saved_designs(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL,name TEXT NOT NULL,design_json TEXT NOT NULL,share_token TEXT UNIQUE,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);`);
+  addCol('motifs','image_url',"TEXT DEFAULT ''");
  }
 }
 const ZONES=['sumatera_barat','sumatera','jawa','kalimantan_sulawesi','indonesia_timur'];
@@ -447,7 +449,7 @@ function motifPurposes(m){let z=[];try{z=JSON.parse(m.zones_json||'[]')}catch{}
   pinggir_kanan:'tepi',badan:'badan_balapak',tabur:'badan_tabur'};
  return[...new Set(z.map(x=>STUDIO_PURPOSE_KEYS.includes(x)?x:map[x]).filter(Boolean))]}
 function motifPublic(m){const purposes=motifPurposes(m);
- return{id:m.id,name:m.name,pattern_key:m.pattern_key,complexity:m.complexity,
+ return{id:m.id,name:m.name,pattern_key:m.pattern_key,image_url:m.image_url||'',complexity:m.complexity,
   price_add:m.price_add,days_add:m.days_add,zones:purposes,purposes,active:!!m.active,
   is_example:!!m.is_example,sort:m.sort}}
 const validHexColor=v=>/^#[0-9a-fA-F]{6}$/.test(String(v||''));
@@ -500,7 +502,7 @@ async function validateDesign(input,requireComplete){
      :'Motif '+motif.name+' adalah motif balapak penuh; Songket Motif Tabur tidak bisa digabungkan dengan motif balapak');
    throw new Error('Motif '+motif.name+' tidak diizinkan untuk zona '+zone.label);
   }
-  zones[zone.key]={motif_id:motif.id,motif_name:motif.name,pattern_key:motif.pattern_key,
+  zones[zone.key]={motif_id:motif.id,motif_name:motif.name,pattern_key:motif.pattern_key,image_url:motif.image_url||'',
    color,price_add:motif.price_add,days_add:motif.days_add,is_example:!!motif.is_example};
   price+=motif.price_add;days+=motif.days_add;filled++;
  }
@@ -511,6 +513,12 @@ async function validateDesign(input,requireComplete){
   breakdown:{base_price:pricing.base_price,makau_price:pricing.makau[makau],
    motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days}};
 }
+/* Tekstur foto motif asli Pak untuk tiga motif peniru foto. Nilai image_url
+   bawaan di bawah adalah kunci pemetaan frontend ke data URI base64 yang
+   disematkan di public/studio-textures.js (jalur push hanya menerima file
+   teks, jadi tile JPG biner terpisah tidak ikut paket deploy). */
+const STUDIO_SEED_TEXTURES={'Balapak Pandai Sikek':'/img/studio/badan-balapak-foto.jpg',
+ 'Tumpal Pucuk Bunga':'/img/studio/tumpal-foto.jpg','Tepi Balapak':'/img/studio/tepi-foto.jpg'};
 const STUDIO_SEED_MOTIFS=[
  // Tiga motif pertama meniru motif balapak penuh pada foto songket asli Pak:
  // pita badan berulang, tumpal segitiga berisi bunga, lajur tepi bergaris.
@@ -531,7 +539,7 @@ const STUDIO_SEED_MOTIFS=[
 function studioSeedTemplates(ids){
  const z=(motif,color)=>({motif_id:ids[motif],color});
  return[
-  ['Balapak Marun Gold','Meniru motif balapak penuh pada foto songket asli Pak: dasar marun, makau gold rapat, tumpal belah ketupat memanjang berisi bunga bintang dan ornamen bertingkat di dua ujung, lajur tepi berkolom motif, badan pita motif berulang.',
+  ['Balapak Marun Gold','Tekstur foto motif balapak penuh asli Pak: dasar marun, makau gold rapat, tumpal belah ketupat memanjang berisi bunga bintang dan ornamen bertingkat di dua ujung, lajur tepi berkolom motif, badan pita motif berulang.',
    {type:'balapak',base_color:'#4a0f14',makau:'gold',zones:{
     tumpal_atas:z('Tumpal Pucuk Bunga','#7a1f1f'),tumpal_bawah:z('Tumpal Pucuk Bunga','#7a1f1f'),
     tepi_kiri:z('Tepi Balapak','#7a1f1f'),tepi_kanan:z('Tepi Balapak','#7a1f1f'),
@@ -557,8 +565,8 @@ async function seedStudio(){
  if(!await setting('studio_seeded')){
   const ids={};let sort=0;
   for(const r of STUDIO_SEED_MOTIFS){
-   const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
-    r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++sort,t);
+   const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at,image_url) VALUES(?,?,?,?,?,?,1,1,?,?,?)',
+    r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++sort,t,STUDIO_SEED_TEXTURES[r[0]]||'');
    ids[r[0]]=info.lastInsertRowid;
   }
   sort=0;
@@ -580,8 +588,8 @@ async function seedStudio(){
  for(const r of STUDIO_SEED_MOTIFS){
   const ex=byName[r[0]];
   if(!ex){
-   const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
-    r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSort,t);
+   const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at,image_url) VALUES(?,?,?,?,?,?,1,1,?,?,?)',
+    r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSort,t,STUDIO_SEED_TEXTURES[r[0]]||'');
    byName[r[0]]={id:info.lastInsertRowid,name:r[0]};
   }else if(ex.is_example){
    await qRun('UPDATE motifs SET pattern_key=?,complexity=?,price_add=?,days_add=?,zones_json=? WHERE id=?',
@@ -618,15 +626,24 @@ async function seedStudio(){
     mengikuti daftar seed, dan templat contoh Balapak Marun Gold memakai
     ketiganya. Motif/templat buatan admin (bukan contoh) tidak ditimpa;
     desain tersimpan dan snapshot pesanan lama tidak disentuh. Sekali jalan. */
- if(await setting('studio_v3_seeded'))return;
+ if(await setting('studio_v3_seeded')){
+  /* Migrasi tekstur foto motif asli Pak: tiga motif contoh peniru foto
+     diberi image_url tile foto; motif buatan admin tidak ditimpa. */
+  if(!await setting('studio_v4_seeded')){
+   for(const [nm,url] of Object.entries(STUDIO_SEED_TEXTURES))
+    await qRun("UPDATE motifs SET image_url=? WHERE name=? AND is_example=1 AND (image_url IS NULL OR image_url='')",url,nm);
+   await setSetting('studio_v4_seeded','1');
+  }
+  return;
+ }
  const motifsNow=await qAll('SELECT * FROM motifs ORDER BY sort,id');
  const byNameNow={};
  for(const m of motifsNow)byNameNow[m.name]=m;
  let maxSortNow=motifsNow.reduce((a,m)=>Math.max(a,m.sort||0),0);
  for(const r of STUDIO_SEED_MOTIFS){
   if(byNameNow[r[0]])continue;
-  const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
-   r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSortNow,t);
+  const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at,image_url) VALUES(?,?,?,?,?,?,1,1,?,?,?)',
+   r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSortNow,t,STUDIO_SEED_TEXTURES[r[0]]||'');
   byNameNow[r[0]]={id:info.lastInsertRowid,name:r[0],is_example:1};
  }
  for(let i=0;i<STUDIO_SEED_MOTIFS.length;i++){
@@ -640,6 +657,7 @@ async function seedStudio(){
   await qRun('UPDATE studio_templates SET description=?,design_json=? WHERE id=?',
    balapakTemplate[1],JSON.stringify(balapakTemplate[2]),existingTemplate.id);
  await setSetting('studio_v3_seeded','1');
+ await setSetting('studio_v4_seeded','1');
 }
 async function seed(){
  if(!await qGet("SELECT id FROM users WHERE email='admin@merisongket.local'")){
@@ -882,7 +900,7 @@ function saveImage(file,prefix){if(!file||!file.data.length)throw new Error('Ber
 const int=(v,min=0)=>{const n=Number(v);if(!Number.isInteger(n)||n<min)throw new Error('Nilai angka tidak valid');return n};
 const clean=(v,max=500)=>String(v||'').trim().slice(0,max);
 function validImageUrl(v){const u=clean(v,1000);if(!u)return'';
- if(u.startsWith('/img/')||u.startsWith('/uploads/produk-')||u.startsWith('https://'))return u;
+ if(u.startsWith('/img/')||u.startsWith('/uploads/produk-')||u.startsWith('/uploads/motif-')||u.startsWith('https://'))return u;
  throw new Error('URL gambar harus unggahan lokal atau https://')}
 async function orderDetail(o){o.items=await qAll('SELECT oi.*,p.image FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=?',o.id);for(const i of o.items){i.design=null;if(i.design_snapshot){try{i.design=JSON.parse(i.design_snapshot)}catch{}}}o.reviews=await qAll('SELECT * FROM reviews WHERE order_id=?',o.id);o.payments=await qAll('SELECT * FROM payments WHERE order_id=? ORDER BY id DESC',o.id);o.payment_attempts=await qAll('SELECT id,midtrans_order_id,order_id,stage,method,bank,amount,status,va_number,qr_string,qr_url,expiry_time,created_at,paid_at FROM payment_attempts WHERE order_id=? ORDER BY id DESC',o.id);try{o.history=JSON.parse(o.history||'[]')}catch{o.history=[]}const u=await qGet('SELECT name,email,phone FROM users WHERE id=?',o.user_id);o.user=u;return o}
 
@@ -1629,27 +1647,39 @@ async function api(req,res,pathname,query){
     if(!STUDIO_PATTERNS.includes(pattern))throw new Error('Pola motif tidak dikenali');
     const complexity=clean(b.complexity,20)||'sedang';
     if(!STUDIO_COMPLEXITY.includes(complexity))throw new Error('Tingkat kerumitan tidak valid');
-    const zones=Array.isArray(b.zones)?b.zones.filter(z=>STUDIO_PURPOSE_KEYS.includes(z)):[];
+    let zonesIn=b.zones;
+    if(typeof zonesIn==='string'){try{zonesIn=JSON.parse(zonesIn)}catch{zonesIn=[]}}
+    const zones=Array.isArray(zonesIn)?zonesIn.filter(z=>STUDIO_PURPOSE_KEYS.includes(z)):[];
     if(!zones.length)throw new Error('Pilih minimal satu peruntukan motif (tumpal, tepi, badan balapak, atau badan tabur)');
-    return{name,pattern_key:pattern,complexity,
+    return{name,pattern_key:pattern,image_url:validImageUrl(b.image_url),complexity,
      price_add:int(b.price_add,0),days_add:int(b.days_add,0),
      zones_json:JSON.stringify([...new Set(zones)]),
-     active:b.active===false||b.active===0?0:1,
-     is_example:b.is_example?1:0,sort:int(b.sort||0,0)};
+     active:b.active===false||b.active===0||b.active==='0'?0:1,
+     is_example:b.is_example&&b.is_example!=='0'?1:0,sort:int(b.sort||0,0)};
+   };
+   const motifBody=async()=>{
+    const ct=String(req.headers['content-type']||'');
+    if(ct.includes('multipart/form-data')){
+     const {fields,files}=parseMultipart(await readBody(req),ct);
+     const v=parseMotifBody(fields);
+     if(files.image&&files.image.data.length)v.image_url=saveImage(files.image,'motif');
+     return v;
+    }
+    return parseMotifBody(await jsonBody(req));
    };
    if(pathname==='/api/admin/studio/motifs'&&method==='POST'){
-    const v=parseMotifBody(await jsonBody(req));
-    const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
-     v.name,v.pattern_key,v.complexity,v.price_add,v.days_add,v.zones_json,v.active,v.is_example,v.sort,now());
+    const v=await motifBody();
+    const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at,image_url) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+     v.name,v.pattern_key,v.complexity,v.price_add,v.days_add,v.zones_json,v.active,v.is_example,v.sort,now(),v.image_url);
     return send(res,201,{motif:motifPublic(await qGet('SELECT * FROM motifs WHERE id=?',info.lastInsertRowid))});
    }
    if((m=/^\/api\/admin\/studio\/motifs\/(\d+)$/.exec(pathname))&&(method==='PUT'||method==='DELETE')){
     const ex=await qGet('SELECT * FROM motifs WHERE id=?',m[1]);
     if(!ex)return err(res,404,'Motif tidak ditemukan');
     if(method==='DELETE'){await qRun('UPDATE motifs SET active=0 WHERE id=?',ex.id);return send(res,200,{ok:true})}
-    const v=parseMotifBody(await jsonBody(req));
-    await qRun('UPDATE motifs SET name=?,pattern_key=?,complexity=?,price_add=?,days_add=?,zones_json=?,active=?,is_example=?,sort=? WHERE id=?',
-     v.name,v.pattern_key,v.complexity,v.price_add,v.days_add,v.zones_json,v.active,v.is_example,v.sort,ex.id);
+    const v=await motifBody();
+    await qRun('UPDATE motifs SET name=?,pattern_key=?,complexity=?,price_add=?,days_add=?,zones_json=?,active=?,is_example=?,sort=?,image_url=? WHERE id=?',
+     v.name,v.pattern_key,v.complexity,v.price_add,v.days_add,v.zones_json,v.active,v.is_example,v.sort,v.image_url,ex.id);
     return send(res,200,{motif:motifPublic(await qGet('SELECT * FROM motifs WHERE id=?',ex.id))});
    }
    if(pathname==='/api/admin/studio/templates'&&method==='POST'){
