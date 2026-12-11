@@ -432,7 +432,9 @@ const STUDIO_PURPOSE_KEYS=STUDIO_PURPOSES.map(x=>x.key);
 const STUDIO_LEGACY_ZONE_KEYS=['kepala','tabur','tepi_atas','tepi_bawah','pinggir_kiri','pinggir_kanan'];
 const STUDIO_PATTERNS=['pucuk-rebung','tanjak-lawang','bungo-tanjung','kaluak-paku','saik-galamai','bintang','itiak-pulang-patang','rangkiang',
  // Pola meniru komposisi balapak penuh pada foto songket asli Pak.
- 'balapak-pandai-sikek','tumpal-pucuk-bunga','tepi-balapak'];
+ 'balapak-pandai-sikek','tumpal-pucuk-bunga','tepi-balapak',
+ // Tiga motif badan balapak dari foto dekat motif badan Pak sendiri.
+ 'badan-kisi-belah-ketupat','badan-bunga-marun','badan-geometris-makau'];
 const STUDIO_MAKAU=['silver','gold','tembaga'];
 const STUDIO_COMPLEXITY=['ringan','sedang','rumit','sangat_rumit'];
 async function studioPricing(){
@@ -513,16 +515,24 @@ async function validateDesign(input,requireComplete){
   breakdown:{base_price:pricing.base_price,makau_price:pricing.makau[makau],
    motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days}};
 }
-/* Tekstur foto motif asli Pak untuk tiga motif peniru foto. Nilai image_url
+/* Tekstur foto motif asli Pak untuk motif peniru foto. Nilai image_url
    bawaan di bawah adalah kunci pemetaan frontend ke data URI base64 yang
    disematkan di public/studio-textures.js (jalur push hanya menerima file
    teks, jadi tile JPG biner terpisah tidak ikut paket deploy). */
 const STUDIO_SEED_TEXTURES={'Balapak Pandai Sikek':'/img/studio/badan-balapak-foto.jpg',
+ 'Badan Kisi Belah Ketupat':'/img/studio/badan-kisi-foto.jpg',
+ 'Badan Bunga Marun':'/img/studio/badan-bunga-foto.jpg',
+ 'Badan Geometris Makau':'/img/studio/badan-geometris-foto.jpg',
  'Tumpal Pucuk Bunga':'/img/studio/tumpal-foto.jpg','Tepi Balapak':'/img/studio/tepi-foto.jpg'};
 const STUDIO_SEED_MOTIFS=[
  // Tiga motif pertama meniru motif balapak penuh pada foto songket asli Pak:
  // pita badan berulang, tumpal segitiga berisi bunga, lajur tepi bergaris.
  ['Balapak Pandai Sikek','balapak-pandai-sikek','sangat_rumit',650000,10,['badan_balapak']],
+ // Tiga foto motif badan Pak sebagai pilihan Badan Balapak tersendiri,
+ // bertekstur foto asli (bertanda contoh sampai harga asli diisi admin).
+ ['Badan Kisi Belah Ketupat','badan-kisi-belah-ketupat','rumit',550000,8,['badan_balapak']],
+ ['Badan Bunga Marun','badan-bunga-marun','rumit',500000,7,['badan_balapak']],
+ ['Badan Geometris Makau','badan-geometris-makau','sangat_rumit',600000,9,['badan_balapak']],
  ['Tumpal Pucuk Bunga','tumpal-pucuk-bunga','rumit',450000,7,['tumpal']],
  ['Tepi Balapak','tepi-balapak','rumit',300000,4,['tepi']],
  ['Pucuk Rebung','pucuk-rebung','sedang',300000,5,['tumpal']],
@@ -562,6 +572,27 @@ function studioSeedTemplates(ids){
 }
 async function seedStudio(){
  const t=now();
+ /* Migrasi v5: tiga foto motif badan Pak menjadi pilihan motif Badan
+    Balapak tersendiri (sebelumnya hanya digabung dalam tekstur Balapak
+    Pandai Sikek). Hanya menambah motif contoh yang belum ada dan
+    memasang image_url foto pada motif contoh yang masih kosong; motif
+    buatan admin (termasuk yang namanya sama) tidak ditimpa. Sekali jalan. */
+ async function seedStudioV5(){
+  if(await setting('studio_v5_seeded'))return;
+  const names=['Badan Kisi Belah Ketupat','Badan Bunga Marun','Badan Geometris Makau'];
+  const combined=await qGet("SELECT sort FROM motifs WHERE name='Balapak Pandai Sikek' ORDER BY id LIMIT 1");
+  const sort=combined?combined.sort:1;
+  for(const name of names){
+   const r=STUDIO_SEED_MOTIFS.find(x=>x[0]===name);
+   const ex=await qGet('SELECT * FROM motifs WHERE name=? ORDER BY id LIMIT 1',name);
+   if(!ex)
+    await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at,image_url) VALUES(?,?,?,?,?,?,1,1,?,?,?)',
+     r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),sort,t,STUDIO_SEED_TEXTURES[name]||'');
+   else if(ex.is_example&&(ex.image_url==null||ex.image_url===''))
+    await qRun('UPDATE motifs SET image_url=? WHERE id=?',STUDIO_SEED_TEXTURES[name]||'',ex.id);
+  }
+  await setSetting('studio_v5_seeded','1');
+ }
  if(!await setting('studio_seeded')){
   const ids={};let sort=0;
   for(const r of STUDIO_SEED_MOTIFS){
@@ -634,6 +665,7 @@ async function seedStudio(){
     await qRun("UPDATE motifs SET image_url=? WHERE name=? AND is_example=1 AND (image_url IS NULL OR image_url='')",url,nm);
    await setSetting('studio_v4_seeded','1');
   }
+  await seedStudioV5();
   return;
  }
  const motifsNow=await qAll('SELECT * FROM motifs ORDER BY sort,id');
@@ -658,6 +690,7 @@ async function seedStudio(){
    balapakTemplate[1],JSON.stringify(balapakTemplate[2]),existingTemplate.id);
  await setSetting('studio_v3_seeded','1');
  await setSetting('studio_v4_seeded','1');
+ await seedStudioV5();
 }
 async function seed(){
  if(!await qGet("SELECT id FROM users WHERE email='admin@merisongket.local'")){

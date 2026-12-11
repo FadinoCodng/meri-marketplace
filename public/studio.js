@@ -37,10 +37,16 @@ const ST_ZONES=[
 const stTextureSrc=url=>(globalThis.STUDIO_TEXTURE_DATA||{})[url]||url;
 const ST_TEXTURE_URLS={
  '/img/studio/badan-balapak-foto.jpg':'balapak-pandai-sikek',
+ '/img/studio/badan-kisi-foto.jpg':'badan-kisi-belah-ketupat',
+ '/img/studio/badan-bunga-foto.jpg':'badan-bunga-marun',
+ '/img/studio/badan-geometris-foto.jpg':'badan-geometris-makau',
  '/img/studio/tumpal-foto.jpg':'tumpal-pucuk-bunga',
  '/img/studio/tepi-foto.jpg':'tepi-balapak'};
 const ST_TEXTURES={
  'balapak-pandai-sikek':{src:stTextureSrc('/img/studio/badan-balapak-foto.jpg'),w:460,h:530},
+ 'badan-kisi-belah-ketupat':{src:stTextureSrc('/img/studio/badan-kisi-foto.jpg'),w:230,h:265},
+ 'badan-bunga-marun':{src:stTextureSrc('/img/studio/badan-bunga-foto.jpg'),w:230,h:265},
+ 'badan-geometris-makau':{src:stTextureSrc('/img/studio/badan-geometris-foto.jpg'),w:230,h:265},
  'tumpal-pucuk-bunga':{src:stTextureSrc('/img/studio/tumpal-foto.jpg'),w:394,h:195},
  'tepi-balapak':{src:stTextureSrc('/img/studio/tepi-foto.jpg'),w:90,h:164}};
 const ST_ZONE_LABEL=k=>{const z=ST_ZONES.find(x=>x.key===k);return z?ST_T(z.id,z.en):k};
@@ -163,6 +169,10 @@ function stPatternInner(key,color,metal){
   s+=`<path d="${zig}" fill="none" stroke="${c}" stroke-width="1.8"/>`
    +stSteppedDiamond(46.5,15,3.4,11,c,1.8)+stSteppedDiamond(46.5,41,3.4,11,c,1.8);
   return s;}
+ case 'badan-kisi-belah-ketupat':return stPatternInner('balapak-pandai-sikek',c,m);
+ case 'badan-bunga-marun':return `<rect width="56" height="56" fill="${c}"/>`
+  +stFlower(14,14,9,m,c)+stFlower(42,42,9,m,c)+stFlower(42,14,5.5,m,c)+stFlower(14,42,5.5,m,c);
+ case 'badan-geometris-makau':return stPatternInner('saik-galamai',c,m);
  case 'rangkiang':return `<path d="M4 24 C14 10 22 16 28 8 C34 16 42 10 52 24 C42 19 36 22 28 19 C20 22 14 19 4 24 Z" fill="${c}"/>
   <path d="M13 27 H43 L39 46 H17 Z" fill="none" stroke="${c}" stroke-width="3"/>
   <path d="M17 46 V54 M28 46 V54 M39 46 V54" stroke="${m}" stroke-width="2.8"/>

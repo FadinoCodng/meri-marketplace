@@ -125,8 +125,10 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   `studio.js`), karena jalur push yang tersedia hanya menerima file teks
   UTF-8 dan tile JPG biner terpisah ditolak. Tile tumpal/tepi
   dioptimalkan ke 70% ukuran asal, semua JPEG kualitas 76 (total file
-  ±488 KB). `image_url` bawaan
-  `/img/studio/badan-balapak-foto.jpg`, `/img/studio/tumpal-foto.jpg`, dan
+  ±819 KB). `image_url` bawaan
+  `/img/studio/badan-balapak-foto.jpg`, `/img/studio/badan-kisi-foto.jpg`,
+  `/img/studio/badan-bunga-foto.jpg`, `/img/studio/badan-geometris-foto.jpg`,
+  `/img/studio/tumpal-foto.jpg`, dan
   `/img/studio/tepi-foto.jpg` yang ter-seed di database dipetakan frontend
   ke data URI itu; tidak ada file biner tile terpisah di paket deploy.
   Tekstur mengisi zona tumpal dua ujung (bercermin), tepi kiri-kanan
@@ -134,7 +136,13 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   rona metalik tekstur lewat filter, warna motif/dasar memberi rona blend
   halus; tekstur benang asli tetap terlihat. Migrasi `studio_v4_seeded`
   memasang `image_url` tile foto ke tiga motif contoh itu di database lama
-  tanpa menimpa motif buatan admin. Admin juga bisa mengunggah foto motif
+  tanpa menimpa motif buatan admin. Migrasi `studio_v5_seeded` menambah
+  tiga foto motif badan Pak sebagai pilihan motif Badan Balapak tersendiri
+  bertekstur foto asli — **Badan Kisi Belah Ketupat**, **Badan Bunga
+  Marun**, dan **Badan Geometris Makau** (tile mirror-seamless dari tiap
+  foto, disematkan data URI di `public/studio-textures.js`) — di samping
+  motif gabungan Balapak Pandai Sikek yang tetap ada; motif buatan admin
+  tidak ditimpa. Admin juga bisa mengunggah foto motif
   sendiri di CRUD motif Studio (atau mengisi URL foto); foto itu dipakai
   sebagai tekstur berulang zona sesuai peruntukan motif dan ikut terkunci
   di snapshot pesanan/lembar produksi. Catatan: unggahan admin di Vercel
