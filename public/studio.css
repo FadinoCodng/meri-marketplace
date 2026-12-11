@@ -1,0 +1,90 @@
+/* Studio Motif Meri */
+.st-page{max-width:1280px;margin:0 auto;padding:48px 4vw 80px}
+.st-page h1{font-size:clamp(36px,5vw,58px);font-weight:300;margin:10px 0 14px}
+.st-lead{max-width:760px}
+.st-templates{margin:26px 0 34px}
+.st-template-row{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:14px}
+.st-template{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--cream);
+ border:1px solid var(--line);padding:18px 14px;cursor:pointer;text-align:center;transition:border-color .25s,transform .25s}
+.st-template:hover{border-color:var(--gold-soft);transform:translateY(-3px)}
+.st-template b{font-family:var(--serif);font-size:22px;font-weight:500}
+.st-template small{color:var(--muted);line-height:1.6}
+.st-template-cloth{width:92px;display:block;box-shadow:0 14px 30px rgba(20,16,10,.22)}
+.st-chip{display:inline-block;background:var(--gold);color:#fff;font-size:9px;letter-spacing:.18em;
+ text-transform:uppercase;padding:3px 8px;margin-left:6px;vertical-align:middle}
+.st-layout{display:grid;grid-template-columns:minmax(300px,520px) 1fr;gap:44px;align-items:start}
+.st-cloth-col{position:sticky;top:120px}
+.st-cloth-tools{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.st-zoom{display:flex;gap:8px}
+.st-cloth-scroll{overflow:auto;max-height:82vh;background:linear-gradient(160deg,#efe8da,#e2d7c2);
+ padding:22px;border:1px solid var(--line)}
+#stCloth{margin:0 auto;transition:width .35s ease}
+.st-cloth{width:100%;height:auto;display:block;filter:drop-shadow(0 22px 34px rgba(20,16,10,.35))}
+.st-zone-hit{cursor:pointer;outline:none}
+.st-zone-hit:hover{fill:rgba(201,168,76,.14)}
+.st-zone-hit:focus{fill:rgba(201,168,76,.20)}
+.st-zone-changed{animation:stZoneIn .65s ease both;transform-origin:center}
+@keyframes stZoneIn{from{opacity:0}to{opacity:1}}
+.st-hint{text-align:center}
+.st-panel{display:flex;flex-direction:column;gap:18px;min-width:0}
+.st-block{border:1px solid var(--line);padding:22px;background:#fff}
+.st-block h3{margin:0 0 14px;font-size:26px;font-weight:400}
+.st-block h4{margin:18px 0 10px;font-size:20px}
+.st-zone-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.st-zone-tab{border:1px solid var(--line);background:#fff;padding:9px 13px;cursor:pointer;
+ font-size:11px;letter-spacing:.12em;text-transform:uppercase;min-height:42px}
+.st-zone-tab.filled{border-color:var(--gold-soft);background:var(--cream)}
+.st-zone-tab.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.st-motif-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px}
+.st-motif{display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff;
+ border:1px solid var(--line);padding:12px 8px;cursor:pointer;text-align:center;transition:border-color .2s,transform .2s}
+.st-motif:hover{border-color:var(--gold-soft);transform:translateY(-2px)}
+.st-motif.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;background:var(--cream)}
+.st-motif b{font-size:14px;font-weight:400}
+.st-motif small{color:var(--muted);line-height:1.5}
+.st-swatch{width:56px;height:56px;display:block}
+.st-row-btns{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.st-swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.st-color{width:42px;height:42px;border:2px solid var(--line);cursor:pointer;padding:0}
+.st-color.active{border-color:var(--gold);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gold)}
+.st-color-custom{width:42px;height:42px;border:2px dashed var(--gold-soft);display:grid;place-items:center;cursor:pointer;overflow:hidden}
+.st-color-custom input{width:60px;height:60px;border:0;padding:0;cursor:pointer;background:none}
+.st-makau{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.st-makau-btn{display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff;
+ border:1px solid var(--line);padding:14px 8px;cursor:pointer;text-transform:uppercase;
+ letter-spacing:.14em;font-size:11px;min-height:44px}
+.st-makau-btn small{color:var(--muted);letter-spacing:0;text-transform:none}
+.st-makau-btn.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;background:var(--cream)}
+.st-makau-swatch{width:100%;height:22px;display:block;background-size:200% 100%;animation:stMetal 5s ease-in-out infinite alternate}
+@keyframes stMetal{from{background-position:0% 0}to{background-position:100% 0}}
+.st-dot{display:inline-block;width:13px;height:13px;border:1px solid var(--line);margin-right:7px;vertical-align:-2px}
+.st-note{font-size:13px}
+.st-po{width:100%;padding:20px}
+.st-my-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.st-my-card{border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.st-my-cloth{width:76px;display:block;box-shadow:0 10px 22px rgba(20,16,10,.2)}
+.st-production{border:1px solid var(--line);background:var(--cream);padding:20px;margin:18px 0}
+.st-production-cloth{width:min(300px,80vw);margin:14px auto;box-shadow:0 16px 32px rgba(20,16,10,.25)}
+.st-admin-zones{border:1px solid var(--line);padding:14px;margin:14px 0;display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.st-admin-swatch .st-swatch{width:38px;height:38px;display:inline-block;vertical-align:middle}
+.st-admin-template{display:flex;gap:18px;align-items:flex-start;border-top:1px solid var(--line);padding:16px 0}
+@media(max-width:1020px){
+ .st-layout{grid-template-columns:1fr}
+ .st-cloth-col{position:static;max-width:520px;margin:0 auto;width:100%}
+}
+@media(max-width:700px){
+ .st-page{padding:32px 16px 64px}
+ .st-template-row{grid-template-columns:1fr}
+ .st-template{flex-direction:row;text-align:left;align-items:center}
+ .st-template-cloth{width:54px;flex:none}
+ .st-cloth-scroll{padding:12px;max-height:none}
+ .st-block{padding:16px}
+ .st-motif-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+ .st-makau{grid-template-columns:repeat(3,1fr);gap:8px}
+ .st-zone-tab{padding:9px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+ .st-zone-changed,.st-makau-swatch{animation:none}
+ .st-template,.st-motif,#stCloth{transition:none}
+}

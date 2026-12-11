@@ -17,6 +17,7 @@ Object.assign(I18N_DICT,{"Batalkan kupon":"Remove coupon","Kupon dibatalkan. Tot
 Object.assign(I18N_DICT,{". DP bebas Anda tentukan, sisanya dilunasi paling lambat": ". Set your deposit freely; settle the rest by", "Mis. Flash Sale hari ini — stok terbatas": "E.g. Flash Sale today — limited stock", "Sesi bertanda CONTOH masih nonaktif/terjadwal. Periksa harga dan waktunya, lalu aktifkan bila sudah sesuai.": "Sessions marked SAMPLE are still inactive/scheduled. Check their prices and times, then activate them when ready.", "DP PO: bebas ditentukan customer.": "Pre-Order deposit: set freely by the customer.", "Tanpa biaya admin tambahan — nominal yang Anda bayar sama dengan total pesanan.": "No additional admin fees — the amount you pay equals your order total."});
 Object.assign(I18N_DICT,{"Pembayaran Midtrans":"Midtrans Payment","Nominal sudah terisi otomatis sesuai tagihan. Status pesanan berubah setelah pembayaran terkonfirmasi.":"The amount is filled in automatically from your bill. Your order status updates once payment is confirmed.","Pilih Bank":"Select Bank","Buat Tagihan Midtrans":"Create Midtrans Bill","Tagihan Midtrans dibuat":"Midtrans bill created","Nomor Virtual Account":"Virtual Account Number","Salin Nomor VA":"Copy VA Number","Pindai QRIS ini dengan aplikasi pembayaran Anda.":"Scan this QRIS with your payment app.","Kode QRIS":"QRIS Code","Salin Kode QRIS":"Copy QRIS Code","Cek Status Pembayaran":"Check Payment Status","Menunggu pembayaran":"Awaiting payment","Sudah dibayar":"Paid","Kedaluwarsa":"Expired","Gagal":"Failed","Dikembalikan":"Refunded","Pembayaran terkonfirmasi":"Payment confirmed","Pembayaran belum diterima":"Payment not received yet","Tersalin":"Copied","Nominal:":"Amount:","Bayar sebelum":"Pay before","Nominal yang dibayar:":"Amount to pay:"});
 Object.assign(I18N_DICT,{"VA & QRIS Midtrans": "Midtrans VA & QRIS", "Pembayaran Midtrans": "Midtrans Payment", "Virtual Account & QRIS dengan nominal otomatis": "Virtual Account & QRIS with the amount filled in automatically", "Karya yang telah selesai ditenun dan menunggu pemiliknya. Bayar melalui payment gateway Midtrans (Virtual Account atau QRIS) dengan nominal otomatis, dan pesanan diproses setelah pembayaran terkonfirmasi.": "Finished pieces waiting for their owner. Pay through the Midtrans payment gateway (Virtual Account or QRIS) with the amount filled in automatically, and your order is processed once payment is confirmed.", "Marketplace ini menghubungkan koleksi ready, pesanan PO, pembayaran melalui payment gateway Midtrans, dan pelacakan pesanan dalam satu pengalaman yang rapi.": "This marketplace brings together the ready collection, pre-orders, payment through the Midtrans payment gateway, and order tracking in one seamless experience.", "Virtual Account & QRIS, nominal otomatis": "Virtual Account & QRIS, amount filled in automatically", "Bayar via Midtrans": "Pay via Midtrans", "Pilih Virtual Account atau QRIS; nominal terisi otomatis dan status terkonfirmasi setelah pembayaran diterima.": "Choose Virtual Account or QRIS; the amount is filled in automatically and the status is confirmed once payment is received.", "Ditenun tangan · bayar melalui Midtrans (Virtual Account/QRIS) · pengiriman bisa dilacak dengan nomor resi.": "Handwoven · pay via Midtrans (Virtual Account/QRIS) · shipping trackable with a tracking number.", "Melalui Midtrans (Virtual Account/QRIS)": "Via Midtrans (Virtual Account/QRIS)", "Virtual Account & QRIS": "Virtual Account & QRIS", "Pilih karya pre-order, tentukan sendiri nominal DP saat checkout, lalu bayar DP melalui payment gateway Midtrans (Virtual Account atau QRIS) dengan nominal otomatis. Estimasi selesai dan batas pelunasan tertera jelas pada pesanan Anda; sisa pembayaran dilunasi sebelum batas tersebut.": "Choose a pre-order piece, set your own deposit amount at checkout, then pay the deposit through the Midtrans payment gateway (Virtual Account or QRIS) with the amount filled in automatically. The completion estimate and settlement deadline are stated clearly on your order; settle the remainder before that deadline.", "Seluruh pembayaran dilakukan melalui payment gateway Midtrans pada detail pesanan: pilih Virtual Account bank atau QRIS, nominal tagihan terisi otomatis, dan status pesanan berubah setelah pembayaran terkonfirmasi. Jangan transfer manual ke rekening atau QRIS lain di luar tagihan yang tampil di situs ini.": "All payments are made through the Midtrans payment gateway on your order details: choose a bank Virtual Account or QRIS, the bill amount is filled in automatically, and your order status updates once payment is confirmed. Do not transfer manually to any account or QRIS other than the bill shown on this site.", "Midtrans — Virtual Account / QRIS": "Midtrans — Virtual Account / QRIS", "Setelah pesanan dibuat, buat tagihan Midtrans pada detail pesanan lalu pilih Virtual Account bank atau QRIS. Nominal terisi otomatis sesuai tagihan.": "After your order is created, create a Midtrans bill on your order details, then choose a bank Virtual Account or QRIS. The amount is filled in automatically from your bill.", "Pembayaran sedang disiapkan. Pesanan tetap dapat dibuat, tagihan Midtrans dapat dibayar setelah pembayaran aktif.": "Payment is being set up. You can still place your order; the Midtrans bill can be paid once payment is active.", "Pembayaran sedang disiapkan. Tagihan Virtual Account / QRIS Midtrans akan tampil di halaman ini setelah pembayaran aktif.": "Payment is being set up. The Midtrans Virtual Account / QRIS bill will appear on this page once payment is active.", "dan sedang menunggu verifikasi admin. Anda tidak perlu membayar lagi.": "and is awaiting admin verification. You do not need to pay again.", "Belum ada pembayaran tercatat.": "No payments recorded yet.", "Pembayaran aman melalui Midtrans (Virtual Account & QRIS).": "Secure payment via Midtrans (Virtual Account & QRIS).", "Pengaturan Pembayaran": "Payment Settings", "Pengaturan Pembayaran & Batas Waktu": "Payment & Time Limit Settings", "Status payment gateway Midtrans dan aturan batas pembayaran toko.": "Midtrans payment gateway status and store payment deadline rules.", "Customer membayar hanya melalui payment gateway Midtrans: Virtual Account dan QRIS dengan nominal otomatis.": "Customers pay only through the Midtrans payment gateway: Virtual Account and QRIS with the amount filled in automatically.", "Midtrans aktif. Tagihan Virtual Account / QRIS tersedia di detail pesanan customer.": "Midtrans is active. Virtual Account / QRIS bills are available on customers' order details.", "Midtrans belum aktif. Customer melihat pesan pembayaran sedang disiapkan sampai Server Key Midtrans dipasang di environment server.": "Midtrans is not active yet. Customers see a payment-being-set-up message until the Midtrans Server Key is installed in the server environment."});
+Object.assign(I18N_DICT,{"Studio Motif — Rancang Sendiri":"Motif Studio — Design Your Own","Studio Motif & Desain Saya":"Motif Studio & My Designs","Rancang Songket":"Design Your Songket","Anda Sendiri":"Yourself","Mulai Merancang":"Start Designing","Mulai dari kain kosong, pilih motif di tujuh zona kain, atur warna dan benang makau silver, gold, atau tembaga. Harga dan estimasi penenunan terhitung langsung, lalu Pre-Order dengan DP bebas.":"Start from an empty cloth, choose motifs across the seven cloth zones, set colours and silver, gold, or copper makau thread. Price and weaving estimate update instantly, then pre-order with a free-choice deposit.","Desain terkunci dari Studio Motif":"Locked design from the Motif Studio","Songket Desain Studio Motif":"Motif Studio Design Songket","Perpustakaan motif, harga dasar dan benang makau, templat siap pakai, dan statistik motif terlaris dari pesanan desain.":"Motif library, base and makau thread prices, ready-made templates, and best-selling motif statistics from design orders."});
 const I18N_PATTERNS=[
  [/^Stok tersedia (\d+)$/,'Stock available: $1'],
  [/^Stok (\d+)$/,'Stock: $1'],
@@ -145,13 +146,13 @@ function applyRoleUI(){
 function renderMobileLinks(){
  const el=$('#mobileLinks');if(!el)return;
  if(user&&user.role==='admin'){
-  el.innerHTML=[['#admin','Ringkasan'],['#admin-orders','Pesanan'],['#admin-verify','Verifikasi Pembayaran'],['#admin-products','Produk'],['#admin-users','Pengguna'],['#admin-settings','Pengaturan Pembayaran'],['#admin-notifications','Notifikasi'],['#akun','Akun & Password']]
+  el.innerHTML=[['#admin','Ringkasan'],['#admin-orders','Pesanan'],['#admin-verify','Verifikasi Pembayaran'],['#admin-products','Produk'],['#admin-studio','Studio Motif'],['#admin-users','Pengguna'],['#admin-settings','Pengaturan Pembayaran'],['#admin-notifications','Notifikasi'],['#akun','Akun & Password']]
    .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')+'<a href="#" id="mobileLogout">Keluar</a>';
  }else if(user){
-  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#orders','Pesanan Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya'],['#layanan','Layanan']]
+  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#studio','Studio Motif'],['#orders','Pesanan Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya'],['#layanan','Layanan']]
    .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')+'<a href="#" id="mobileLogout">Keluar</a>';
  }else{
-  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#penenun','Penenun'],['#cerita','Cerita'],['#layanan','Layanan'],['#akun','Masuk / Daftar']]
+  el.innerHTML=[['#home','Beranda'],['#koleksi','Koleksi'],['#koleksi?type=ready','Ready'],['#koleksi?type=po','Pre-Order'],['#studio','Studio Motif'],['#penenun','Penenun'],['#cerita','Cerita'],['#layanan','Layanan'],['#akun','Masuk / Daftar']]
    .map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('');
  }
  el.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMobile));
@@ -170,7 +171,7 @@ function toggleAccountMenu(){
  if(!m.classList.contains('hidden')){closeAccountMenu();return}
  const links=user.role==='admin'
   ?[['#admin','Dashboard Admin'],['#admin-verify','Verifikasi Pembayaran'],['#admin-settings','Pengaturan Pembayaran'],['#akun','Akun & Password']]
-  :[['#orders','Pesanan Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya']];
+  :[['#orders','Pesanan Saya'],['#studio','Studio Motif & Desain Saya'],['#wishlist','Wishlist'],['#akun','Akun Saya']];
  m.innerHTML=`<div class="am-head"><b>${esc(user.name)}</b><small>${esc(user.email)} · ${user.role==='admin'?'Administrator':'Customer'}</small></div>`
   +links.map(x=>`<a href="${x[0]}">${x[1]}</a>`).join('')
   +'<button class="am-logout" id="menuLogout">Keluar</button>';
@@ -322,7 +323,7 @@ function renderHome(){
 <div class="hero-copy"><span class="eyebrow">Songket Asli · Nagari Pandai Sikek</span>
 <h1>Warisan tenun,<br>ditenun untuk Anda.</h1>
 <p>Koleksi <b>Ready</b> siap dikirim dan <b>Pre-Order</b> ditenun khusus dengan <b>DP bebas</b> yang Anda tentukan sendiri. Estimasi penenunan dan batas pelunasan tertera jelas sejak awal.</p>
-<div class="hero-chips"><span>Ready Siap Kirim</span><span>PO DP Bebas</span><span>VA &amp; QRIS Midtrans</span><span>Pengiriman Bisa Dilacak</span></div>
+<div class="hero-chips"><span>Ready Siap Kirim</span><span>PO DP Bebas</span><span>Studio Motif — Rancang Sendiri</span><span>VA &amp; QRIS Midtrans</span><span>Pengiriman Bisa Dilacak</span></div>
 <div class="hero-actions"><a class="btn light" href="#koleksi?type=ready">Lihat Koleksi Ready</a><a class="btn outline light-outline" href="#koleksi?type=po">Mulai Pre-Order</a></div>
 <p class="hero-note">Ragu memilih motif? <a class="text-link" href="${waLink('Halo Meri Songket, saya ingin dibantu memilih motif songket.')}" target="_blank" rel="noopener" style="color:#fff">Tanya Concierge via WhatsApp</a></p></div></section>
 <div class="trust-strip">
@@ -349,6 +350,7 @@ ${promoSectionHTML()}
 
 ${editorialPanel('/img/generated-songket-hitam-emas.png','Koleksi Ready','Siap Menemani<br>Hari Istimewa','Karya yang telah selesai ditenun dan menunggu pemiliknya. Bayar melalui payment gateway Midtrans (Virtual Account atau QRIS) dengan nominal otomatis, dan pesanan diproses setelah pembayaran terkonfirmasi.','#koleksi?type=ready')}
 ${editorialPanel('/img/generated-songket-emas-merah.png','Pre-Order · DP Bebas','Ditenun Khusus<br>Untuk Anda','Pilih motif, tentukan sendiri nominal DP Anda, dan ikuti estimasi penenunan serta batas pelunasan yang tertera jelas sejak awal.','#koleksi?type=po','Mulai Pre-Order',true)}
+${editorialPanel('/img/detail-songket-emas.png','Studio Motif Meri','Rancang Songket<br>Anda Sendiri','Mulai dari kain kosong, pilih motif di tujuh zona kain, atur warna dan benang makau silver, gold, atau tembaga. Harga dan estimasi penenunan terhitung langsung, lalu Pre-Order dengan DP bebas.','#studio','Mulai Merancang',true)}
 ${editorialPanel('/img/motif-pucuk-rebung.png','Motif Pandai Sikek','Makna di Setiap<br>Helai Benang','Pucuk rebung, kaluak limo, dan motif warisan lainnya membawa doa serta identitas budaya Ranah Minang bagi pemakainya.','#koleksi')}
 
 <section class="story" id="cerita"><img loading="lazy" src="/img/foto2.png" alt="Penenun songket Pandai Sikek">
@@ -622,7 +624,12 @@ function openModal(html){$('#modal').innerHTML='<button class="close" data-close
 function closeModal(){$('#modalWrap').classList.add('hidden')}
 function openDrawer(html){$('#drawer').innerHTML='<button class="close" data-close-drawer>×</button>'+html;$('#drawerWrap').classList.remove('hidden')}
 function closeDrawer(){$('#drawerWrap').classList.add('hidden')}
-function cartLines(){return cart.map(i=>({...i,product:products.find(p=>p.id===i.product_id)})).filter(i=>i.product)}
+function cartLineKey(i){return i.design_key||String(i.product_id)}
+function cartLines(){return cart.map(i=>{
+ if(i.design)return{...i,key:cartLineKey(i),product:{id:i.design_key,
+  name:'Songket Desain Studio Motif'+(i.design_name?' — '+i.design_name:''),type:'po',
+  price:i.price,po_days:i.po_days,weight_grams:500,image:'',flash:null,design:i.design}};
+ return{...i,key:cartLineKey(i),product:products.find(p=>p.id===i.product_id)}}).filter(i=>i.product)}
 function selectedLines(){return cartLines().filter(i=>i.selected!==false)}
 function lineTotal(p,qty){if(!p.flash)return p.price*qty;const fq=Math.min(qty,p.flash.remaining_quota);return fq*p.flash.flash_price+(qty-fq)*p.price}
 function linesTotals(lines){let ready=0,po=0,maxDays=0,weight=0;lines.forEach(({product:p,qty})=>{weight+=(p.weight_grams||500)*qty;const lt=lineTotal(p,qty);if(p.type==='ready')ready+=lt;else{po+=lt;maxDays=Math.max(maxDays,p.po_days)}});return{ready,po,total:ready+po,maxDays,weight}}
@@ -632,19 +639,19 @@ function showCart(){if(user&&user.role==='admin'){location.hash='#admin';return}
  openDrawer(`<span class="eyebrow">Keranjang Belanja</span><h2 style="font-size:38px;font-weight:300">Keranjang Saya</h2>
  ${lines.length?`<label class="check-row"><input type="checkbox" id="selectAll" ${sel.length===lines.length?'checked':''}> Pilih semua produk</label>
  <div class="cart-shop">MERI SONGKET · Pandai Sikek</div>
- ${lines.map(({product:p,qty,selected})=>`<div class="cart-item">
-  <input type="checkbox" class="cart-check" data-select="${p.id}" ${selected!==false?'checked':''} aria-label="Pilih ${esc(p.name)}">
-  <img src="${esc(p.image)}" alt="${esc(p.name)}">
+ ${lines.map(({product:p,qty,selected,key})=>`<div class="cart-item">
+  <input type="checkbox" class="cart-check" data-select="${key}" ${selected!==false?'checked':''} aria-label="Pilih ${esc(p.name)}">
+  <img src="${esc(p.image||'/img/detail-songket-emas.png')}" alt="${esc(p.name)}">
   <div class="cart-item-info"><b>${esc(p.name)}</b><br><small>${p.type==='ready'?'Ready · siap kirim':'Pre-Order · estimasi '+p.po_days+' hari'} · ${(p.weight_grams||500)} gram</small>
   <div class="cart-price">${priceHTML(p)} <span class="muted">× ${qty} =</span> <b>${rp(lineTotal(p,qty))}</b></div>
-  <div class="qty"><button data-qty="${p.id}|-1" aria-label="Kurangi">−</button>${qty}<button data-qty="${p.id}|1" aria-label="Tambah">+</button></div></div>
-  <button class="icon-btn" data-remove="${p.id}" aria-label="Hapus">×</button></div>`).join('')}
+  ${p.design?'<small class="muted">Desain terkunci dari Studio Motif</small>':`<div class="qty"><button data-qty="${key}|-1" aria-label="Kurangi">−</button>${qty}<button data-qty="${key}|1" aria-label="Tambah">+</button></div>`}</div>
+  <button class="icon-btn" data-remove="${key}" aria-label="Hapus">×</button></div>`).join('')}
  <div class="cart-sticky">
   <div><small class="muted">Total (${nSel} produk dipilih)</small><div class="cart-total">${rp(t.total)}</div>
   ${t.po?`<small class="muted">Termasuk PO ${rp(t.po)} — DP bebas saat checkout</small>`:''}</div>
   <button class="btn gold" id="cartCheckout" ${nSel?'':'disabled'}>Checkout (${nSel})</button>
  </div>`:'<p class="muted">Keranjang masih kosong.</p><a class="btn" href="#koleksi" data-close-drawer-link>Lihat Koleksi</a>'}`);
- document.querySelectorAll('[data-select]').forEach(c=>c.onchange=()=>{const it=cart.find(i=>i.product_id==c.dataset.select);if(it)it.selected=c.checked;saveCart();showCart()});
+ document.querySelectorAll('[data-select]').forEach(c=>c.onchange=()=>{const it=cart.find(i=>cartLineKey(i)===c.dataset.select);if(it)it.selected=c.checked;saveCart();showCart()});
  const sa=$('#selectAll');if(sa)sa.onchange=()=>{cart.forEach(i=>i.selected=sa.checked);saveCart();showCart()};
  const co=$('#cartCheckout');if(co)co.onclick=()=>{closeDrawer();location.hash='#checkout'};
 }
@@ -757,6 +764,11 @@ async function wireAddressForm(root,prefix,initial={},onProvinceChange){
 
 async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect','#checkout');renderHome();openLoginDrawer();toast('Masuk atau daftar untuk melanjutkan checkout — keranjang Anda tetap tersimpan');return}
  if(user.role==='admin'){app.innerHTML='<section class="page"><h1>Khusus customer</h1><p class="muted">Akun admin digunakan untuk mengelola toko.</p></section>';return}
+ // Harga desain Studio Motif disegarkan dari server (harga final tetap dihitung server saat pesanan dibuat).
+ for(const i of cart.filter(x=>x.design)){
+  try{const q=await api('/api/studio/quote',{method:'POST',body:JSON.stringify({design:i.design,require_complete:true})});
+   i.price=q.price;i.po_days=q.days}catch(e){}}
+ saveCart();
  const lines=selectedLines(),t=linesTotals(lines);
  if(!lines.length){app.innerHTML='<section class="page"><h1>Belum ada produk dipilih</h1><p class="muted">Pilih produk di keranjang untuk checkout.</p><button class="btn" id="openCartBtn">Buka Keranjang</button></section>';$('#openCartBtn').onclick=showCart;return}
  let addresses=[];try{addresses=(await api('/api/addresses')).addresses}catch{}
@@ -774,8 +786,9 @@ async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect'
   </div>
   <div class="co-block">
    <div class="co-head"><h2>Produk Pesanan</h2><span class="muted">MERI SONGKET</span></div>
-   ${lines.map(({product:p,qty})=>`<div class="co-item"><img src="${esc(p.image)}" alt="">
-    <div><b>${esc(p.name)}</b><br><small class="muted">${p.type==='ready'?'Ready · siap kirim':'Pre-Order · estimasi ditenun '+p.po_days+' hari'} · ${(p.weight_grams||500)} gram</small></div>
+   ${lines.map(({product:p,qty})=>`<div class="co-item"><img src="${esc(p.image||'/img/detail-songket-emas.png')}" alt="">
+    <div><b>${esc(p.name)}</b><br><small class="muted">${p.type==='ready'?'Ready · siap kirim':'Pre-Order · estimasi ditenun '+p.po_days+' hari'} · ${(p.weight_grams||500)} gram</small>
+    ${p.design?'<br><small class="muted">Desain Studio Motif · benang makau '+esc(p.design.makau)+'</small>':''}</div>
     <div class="co-item-price">${rp(p.flash?p.flash.flash_price:p.price)} × ${qty}<br><b>${rp(lineTotal(p,qty))}</b></div></div>`).join('')}
    <label class="co-note">Pesan untuk penjual
     <input class="field" name="note" placeholder="Mis. warna benang, ukuran, permintaan khusus"></label>
@@ -970,7 +983,7 @@ async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect'
  $('#checkoutForm').onsubmit=async e=>{
   e.preventDefault();
   const fd=new FormData(e.target);
-  const body={items:lines.map(i=>({product_id:i.product_id,qty:i.qty})),
+  const body={items:lines.map(i=>i.design?{design:i.design,design_id:i.design_id||null,design_name:i.design_name||'',qty:1}:{product_id:i.product_id,qty:i.qty}),
    dp_amount:t.po?Number(fd.get('dp_amount')||0):0,
    shipping_service_id:state.shippingId,voucher_code:state.voucherCode,
    note:String(fd.get('note')||'')};
@@ -987,8 +1000,8 @@ async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect'
   else body.address_id=state.addressId;
   const btn=$('#placeOrderBtn');btn.disabled=true;btn.textContent='Memproses…';
   try{const d=await api('/api/orders',{method:'POST',body:JSON.stringify(body)});
-   const chosen=new Set(lines.map(i=>i.product_id));
-   cart=cart.filter(i=>!chosen.has(i.product_id));saveCart();
+   const chosen=new Set(lines.map(i=>i.key));
+   cart=cart.filter(i=>!chosen.has(cartLineKey(i)));saveCart();
    toast('Pesanan '+d.order.code+' dibuat, silakan bayar');
    location.hash='#orders';setTimeout(()=>showOrder(d.order.id),350);
   }catch(x){toast(x.message);btn.disabled=false;btn.textContent='Buat Pesanan'}};
@@ -1448,9 +1461,10 @@ async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+
   ${o.shipment_proof_path?`<p><b>Bukti paket diterima ekspedisi</b><br><a href="${esc(o.shipment_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.shipment_proof_path)}" alt="Screenshot bukti paket diterima ekspedisi"></a></p>`:''}
   ${o.delivery_proof_path?`<p><b>Bukti paket sudah diterima</b><br><a href="${esc(o.delivery_proof_path)}" target="_blank" rel="noopener"><img class="proof-img" src="${esc(o.delivery_proof_path)}" alt="Screenshot bukti paket sudah diterima"></a></p>`:''}
   <h3>Produk</h3>
-  ${o.items.map(i=>`<div class="co-item"><img src="${esc(i.image||'/img/foto1.png')}" alt="">
+  ${o.items.map(i=>`<div class="co-item"><img src="${esc(i.image||'/img/detail-songket-emas.png')}" alt="">
    <div><b>${esc(i.name)}</b><br><small class="muted">${i.type==='ready'?'Ready':'Pre-Order estimasi '+i.po_days+' hari'} × ${i.qty}</small></div>
-   <div class="co-item-price">${rp(i.price*i.qty)}</div></div>`).join('')}
+   <div class="co-item-price">${rp(i.price*i.qty)}</div></div>
+   ${i.design&&typeof studioProductionHTML==='function'?studioProductionHTML(i,isAdmin):''}`).join('')}
   ${o.note?`<p class="muted">Pesan untuk penjual: ${esc(o.note)}</p>`:''}
   ${o.status==='shipped'&&!isAdmin?'<button class="btn gold" id="completeOrderBtn" style="margin-top:14px">Pesanan Selesai — Sudah Diterima</button>':''}
   ${o.status==='completed'&&!isAdmin?`<h3 style="margin-top:26px">Beri Penilaian</h3>
@@ -1535,7 +1549,7 @@ async function showOrder(id,trackOnly){const {order:o}=await api('/api/orders/'+
 
 function printInvoice(o){let el=$('#printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}
  el.innerHTML=`<div class="invoice"><h1>MERI SONGKET</h1><h2>Invoice ${esc(o.code)}</h2><p>${esc(o.customer_name)} · ${esc(o.customer_phone)}<br>${esc(o.customer_address)}</p>
- <table class="table"><tr><th>Produk</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)} (${i.type})</td><td>${i.qty}</td><td>${rp(i.price)}</td><td>${rp(i.price*i.qty)}</td></tr>`).join('')}</table>
+ <table class="table"><tr><th>Produk</th><th>Qty</th><th>Harga</th><th>Subtotal</th></tr>${o.items.map(i=>`<tr><td>${esc(i.name)} (${i.type})${i.design?'<br><small>Studio Motif · makau '+esc(i.design.makau)+' · '+Object.values(i.design.zones||{}).filter(Boolean).map(z=>esc(z.motif_name)).join(', ')+'</small>':''}</td><td>${i.qty}</td><td>${rp(i.price)}</td><td>${rp(i.price*i.qty)}</td></tr>`).join('')}</table>
  <p>Subtotal: <b>${rp(o.total)}</b><br>Ongkos kirim (${esc(o.shipping_courier||'-')} ${esc(o.shipping_service||'')}): ${rp(o.shipping_cost||0)}<br>${o.discount_amount?'Diskon voucher '+esc(o.voucher_code||'')+': −'+rp(o.discount_amount)+'<br>':''}Total keseluruhan: <b>${rp(o.grand_total||o.total)}</b><br>DP PO: ${rp(o.dp_amount)}<br>Sisa pelunasan: ${rp(o.remaining)}<br>Status: ${statusLabel[o.status]}<br>${o.tracking_number?'Nomor resi: '+esc(o.tracking_number)+'<br>':''}Batas pelunasan: ${fmtDay(o.settlement_deadline)}</p></div>`;window.print()}
 async function renderWishlist(){if(user&&user.role==='admin'){location.hash='#admin';return}if(!user){sessionStorage.setItem('meri_redirect','#wishlist');renderHome();openLoginDrawer();return}const d=await api('/api/wishlist');app.innerHTML=`<section class="section"><span class="eyebrow">Wishlist</span><h2>Simpanan Anda</h2><div class="grid">${d.products.length?d.products.map(productCard).join(''):'<p class="muted">Wishlist kosong.</p>'}</div></section>`}
 
@@ -1545,6 +1559,7 @@ const adminTabs=[
  ['orders','Pesanan','Semua pesanan customer. Buka detail atau majukan status pesanan dari sini.'],
  ['verify','Verifikasi Pembayaran','Bukti transfer yang menunggu pemeriksaan. Setujui atau tolak dengan alasan.'],
  ['products','Produk','Tambah, ubah, dan nonaktifkan produk Ready maupun Pre-Order.'],
+ ['studio','Studio Motif','Perpustakaan motif, harga dasar dan benang makau, templat siap pakai, dan statistik motif terlaris dari pesanan desain.'],
  ['users','Pengguna','Daftar customer yang terdaftar di marketplace.'],
  ['shipping','Ekspedisi & Ongkir','Layanan ekspedisi dan tarif ongkir per kg per zona tujuan. Tarif awal adalah estimasi, sesuaikan dengan tarif sebenarnya.'],
  ['vouchers','Kupon & Voucher','Kode kupon diskon dan gratis ongkir. Kupon bertanda CONTOH masih nonaktif sampai Anda mengaktifkannya.'],
@@ -1735,6 +1750,7 @@ async function renderAdmin(){
    if(!confirm('Nonaktifkan produk ini dari toko?'))return;
    await api('/api/admin/products/'+b.dataset.deleteProduct,{method:'DELETE'});toast('Produk dinonaktifkan');await loadBase();renderAdmin()});
  }
+ if(adminTab==='studio'){await renderAdminStudio(body)}
  if(adminTab==='users'){
   const d=await api('/api/admin/users');
   body.innerHTML=`<div class="admin-card">
@@ -1989,7 +2005,7 @@ function route(){
  if(!raw||raw==='#'){
   const pm=/^\/produk\/(\d+)$/.exec(location.pathname);
   if(pm)raw='#produk-'+pm[1];
-  else if(['/koleksi','/cerita','/penenun','/layanan'].includes(location.pathname))
+  else if(['/koleksi','/cerita','/penenun','/layanan','/studio'].includes(location.pathname))
    raw='#'+location.pathname.slice(1)+(location.search||'');
   else raw='#home';
  }
@@ -2005,6 +2021,8 @@ function route(){
    description:'Cerita Meri Songket, rumah tenun di Nagari Pandai Sikek, Tanah Datar: tradisi menenun songket Minangkabau yang diwariskan antargenerasi.',path:'/cerita'},
   '#penenun':{title:'Para Penenun Pandai Sikek | Meri Songket',
    description:'Kenali para penenun songket di Nagari Pandai Sikek yang menjaga warisan motif Minangkabau tetap hidup, helai demi helai.',path:'/penenun'},
+  '#studio':{title:'Studio Motif Meri — Rancang Songket Pandai Sikek Sendiri | Meri Songket',
+   description:'Studio Motif Meri: rancang kain songket Pandai Sikek Anda sendiri. Pilih motif di tujuh zona kain, warna, dan benang makau silver, gold, atau tembaga, lalu Pre-Order dengan DP bebas.',path:'/studio'},
   '#layanan':{title:'Layanan — Pengiriman, Perawatan & Pembayaran | Meri Songket',
    description:'Layanan Meri Songket: pengiriman terlacak dengan nomor resi, perawatan kain songket, pembayaran Midtrans Virtual Account & QRIS, dan concierge WhatsApp.',path:'/layanan'}};
  if(seoPages[path])updateSeo(seoPages[path]);
@@ -2025,10 +2043,11 @@ function route(){
  else if(path==='#reset-password')renderResetPassword();
  else if(path==='#orders')renderOrders();
  else if(path.startsWith('#admin')){
-  const map={'#admin':'stats','#admin-orders':'orders','#admin-verify':'verify','#admin-products':'products','#admin-users':'users','#admin-settings':'settings','#admin-shipping':'shipping','#admin-vouchers':'vouchers','#admin-promo':'promo','#admin-reviews':'reviews','#admin-notifications':'notifications'};
+  const map={'#admin':'stats','#admin-orders':'orders','#admin-verify':'verify','#admin-products':'products','#admin-studio':'studio','#admin-users':'users','#admin-settings':'settings','#admin-shipping':'shipping','#admin-vouchers':'vouchers','#admin-promo':'promo','#admin-reviews':'reviews','#admin-notifications':'notifications'};
   if(map[path])adminTab=map[path];
   if(user&&user.role!=='admin'){toast('Menu admin khusus administrator');location.hash='#home';return}
   renderAdmin()}
+ else if(path==='#studio')renderStudio(params);
  else if(path==='#wishlist')renderWishlist();
  else if(path==='#cerita')renderStory();
  else if(path==='#penenun')renderWeavers();
@@ -2045,8 +2064,8 @@ document.addEventListener('click',async e=>{
  const det=e.target.closest('[data-detail]');if(det){showDetail(det.dataset.detail);return}
  const wish=e.target.closest('[data-wish]');if(wish){e.stopPropagation();if(user&&user.role==='admin')return;if(!user){sessionStorage.setItem('meri_redirect',location.hash||'#wishlist');openLoginDrawer();toast('Masuk untuk memakai wishlist');return}
   const d=await api('/api/wishlist/'+wish.dataset.wish,{method:'POST',body:'{}'});d.wishlisted?wishlistIds.add(Number(wish.dataset.wish)):wishlistIds.delete(Number(wish.dataset.wish));toast(d.wishlisted?'Disimpan ke wishlist':'Dihapus dari wishlist');route();return}
- const q=e.target.closest('[data-qty]');if(q){const[id,delta]=q.dataset.qty.split('|');const item=cart.find(i=>i.product_id==id);item.qty+=Number(delta);if(item.qty<1)cart=cart.filter(i=>i.product_id!=id);saveCart();showCart();return}
- const rem=e.target.closest('[data-remove]');if(rem){cart=cart.filter(i=>i.product_id!=rem.dataset.remove);saveCart();showCart();return}
+ const q=e.target.closest('[data-qty]');if(q){const[id,delta]=q.dataset.qty.split('|');const item=cart.find(i=>cartLineKey(i)===id);if(item&&!item.design){item.qty+=Number(delta);if(item.qty<1)cart=cart.filter(i=>cartLineKey(i)!==id)}saveCart();showCart();return}
+ const rem=e.target.closest('[data-remove]');if(rem){cart=cart.filter(i=>cartLineKey(i)!==rem.dataset.remove);saveCart();showCart();return}
  const ord=e.target.closest('[data-order]');if(ord){showOrder(ord.dataset.order);return}
  if(e.target.closest('[data-close-modal]'))closeModal();
  if(e.target.closest('[data-close-drawer]')||e.target.closest('[data-close-drawer-link]'))closeDrawer();
@@ -2070,7 +2089,7 @@ const megaData={
   ['Cara PO',[['DP Bebas','#layanan'],['Estimasi & Pelunasan','#layanan'],['Concierge','#layanan']]],
   ['Kategori',[]]]},
  motif:{img:'/img/motif-pucuk-rebung.png',label:'Motif Pandai Sikek',cols:[
-  ['Motif Pilihan',[['Pucuk Rebung','#koleksi?q='+encodeURIComponent('Pucuk Rebung')],['Kaluak Limo','#koleksi?q='+encodeURIComponent('Kaluak Limo')],['Detail Emas','#koleksi?q='+encodeURIComponent('Detail Emas')]]],
+  ['Motif Pilihan',[['Studio Motif — Rancang Sendiri','#studio'],['Pucuk Rebung','#koleksi?q='+encodeURIComponent('Pucuk Rebung')],['Kaluak Limo','#koleksi?q='+encodeURIComponent('Kaluak Limo')],['Detail Emas','#koleksi?q='+encodeURIComponent('Detail Emas')]]],
   ['Kategori',[]],
   ['Cerita',[['Cerita Meri','#cerita'],['Para Penenun','#penenun'],['Proses Pembuatan','#cerita']]]]},
  layanan:{img:'/img/detail-songket-emas.png',label:'Layanan Meri',cols:[

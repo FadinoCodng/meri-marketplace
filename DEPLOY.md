@@ -90,3 +90,17 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 - Untuk jualan asli gunakan VPS/domain sendiri: aplikasi yang sama tetap
   berjalan dengan `npm start` (Node 24), database dan uploads tersimpan
   permanen di folder `data/` dan `uploads/`, dilengkapi HTTPS dan backup.
+
+## Studio Motif Meri
+
+- Halaman `#studio` (URL bersih `/studio`): customer merancang kain songket
+  7 zona (kepala, badan, motif tabur, tepi atas/bawah, pinggir kiri/kanan),
+  memilih motif, warna dasar, warna motif, dan benang makau
+  silver/gold/tembaga, lalu PO dengan DP bebas lewat checkout yang sama.
+- Motif, templat, dan harga awal yang ter-seed bertanda **contoh**. Ganti
+  lewat Dashboard Admin → **Studio Motif**: nama motif, pola prosedural,
+  kerumitan, tambahan harga/hari, zona diizinkan, harga dasar kain, harga
+  makau, dan templat. Hilangkan tanda contoh setelah data asli terisi.
+- Harga dan estimasi desain selalu dihitung ulang server saat checkout;
+  snapshot desain terkunci tersimpan bersama pesanan dan tampil sebagai
+  lembar produksi di detail pesanan admin.
