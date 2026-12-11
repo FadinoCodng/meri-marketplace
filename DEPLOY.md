@@ -96,7 +96,11 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 - Halaman `#studio` (URL bersih `/studio`): customer menentukan jenis kain
   dulu — Songket Balapak Penuh atau Songket Motif Tabur (tidak bisa
   digabungkan) — lalu mengisi tumpal/pucuk atas, tumpal/pucuk bawah, tepi
-  kiri, tepi kanan, dan badan kain; memilih warna dasar, warna motif, dan
+  kiri, dan tepi kanan. Kain panjang **180 cm**: badan Balapak Penuh
+  terbagi **11 deret motif** (`body_rows`) yang dipilih satu-satu (boleh
+  berulang berbeda, boleh 1 motif untuk semua deret, ada tombol ulangi
+  pola); badan Motif Tabur tetap satu motif tabur. Customer memilih
+  warna dasar, warna motif, dan
   benang makau silver/gold/tembaga, lalu PO dengan DP bebas lewat checkout
   yang sama. Desain lama 7 zona tetap bisa dibuka/dirender dan dikonversi
   ke struktur baru saat diedit; migrasi motif/templat contoh berjalan
@@ -108,7 +112,15 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   makau, dan templat. Hilangkan tanda contoh setelah data asli terisi.
 - Harga dan estimasi desain selalu dihitung ulang server saat checkout;
   snapshot desain terkunci tersimpan bersama pesanan dan tampil sebagai
-  lembar produksi di detail pesanan admin.
+  lembar produksi di detail pesanan admin. Aturan harga deret badan
+  balapak: `price_add` motif adalah harga badan penuh, tiap deret
+  dikenai `round(price_add/11)` dan `days_add/11` hari (total hari
+  dibulatkan), jadi 1 motif di semua 11 deret = tambahan penuh motif itu.
+  PO balapak wajib 11 deret terisi. Migrasi `studio_v6_seeded`
+  memperbarui templat contoh balapak ke `body_rows`; motif gabungan
+  Balapak Pandai Sikek disembunyikan dari picker customer tetapi tetap
+  aktif agar desain/snapshot lama tetap dirender, dan desain lama
+  berbadan tunggal dikonversi menjadi 11 deret bermotif sama saat dibuka.
 - Pola prosedural `balapak-pandai-sikek` (badan pita motif berulang),
   `tumpal-pucuk-bunga` (tumpal segitiga berisi bunga), dan `tepi-balapak`
   (lajur tepi bergaris) meniru komposisi balapak penuh pada foto songket

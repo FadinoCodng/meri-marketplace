@@ -407,7 +407,10 @@ async function setSetting(k,v){await qRun('INSERT INTO settings(key,value) VALUE
    Struktur mengikuti songket asli Pak: customer menentukan jenis kain dulu —
    (a) Balapak Penuh (motif full memenuhi badan) atau (b) Motif Tabur —
    keduanya tidak bisa digabungkan. Zona: Tumpal/Pucuk Atas, Tumpal/Pucuk
-   Bawah, Tepi Kiri, Tepi Kanan, dan Badan Kain (isi badan mengikuti jenis).
+   Bawah, Tepi Kiri, Tepi Kanan, dan Badan Kain. Panjang kain 180 cm:
+   badan Balapak Penuh terbagi 11 deret/pita motif bertumpuk yang dipilih
+   satu-satu (boleh berulang berbeda, boleh 1 motif untuk semua deret);
+   badan Motif Tabur tetap satu motif tabur (tidak dipaksa 11 deret).
    Motif punya peruntukan: tumpal, tepi, badan_balapak, badan_tabur
    (disimpan di zones_json). Desain lama 7 zona tetap bisa dibuka/dirender;
    saat divalidasi ulang desain lama dikonversi ke struktur baru.
@@ -436,6 +439,8 @@ const STUDIO_PATTERNS=['pucuk-rebung','tanjak-lawang','bungo-tanjung','kaluak-pa
  // Tiga motif badan balapak dari foto dekat motif badan Pak sendiri.
  'badan-kisi-belah-ketupat','badan-bunga-marun','badan-geometris-makau'];
 const STUDIO_MAKAU=['silver','gold','tembaga'];
+const STUDIO_BODY_ROWS=11;
+const STUDIO_CLOTH_LENGTH_CM=180;
 const STUDIO_COMPLEXITY=['ringan','sedang','rumit','sangat_rumit'];
 async function studioPricing(){
  return{base_price:Number(await setting('studio_base_price','1800000')),
@@ -463,14 +468,22 @@ function isLegacyDesign(d){const z=d&&d.zones;
 function convertLegacyDesign(d){
  const z=d.zones||{};
  const type=z.badan?'balapak':'tabur';
- return{type,base_color:d.base_color,makau:d.makau,zones:{
+ return{type,base_color:d.base_color,makau:d.makau,cloth_length_cm:STUDIO_CLOTH_LENGTH_CM,zones:{
   tumpal_atas:z.kepala||null,tumpal_bawah:z.kepala||null,
   tepi_kiri:z.pinggir_kiri||null,tepi_kanan:z.pinggir_kanan||null,
-  badan:z.badan||z.tabur||null}};
+  badan:type==='tabur'?(z.tabur||null):null},
+  body_rows:type==='balapak'&&z.badan?Array(STUDIO_BODY_ROWS).fill(z.badan):[]};
 }
 /* Validasi + normalisasi desain; mengembalikan snapshot lengkap (jenis kain,
-   nama motif, pola, warna, makau) beserta harga & estimasi server.
-   requireComplete=true untuk PO: jenis dipilih + kelima zona wajib terisi. */
+   nama motif, pola, warna, makau, dan untuk balapak motif tiap deret
+   badan 1-11) beserta harga & estimasi server. requireComplete=true
+   untuk PO: jenis dipilih, tumpal/tepi terisi, dan badan lengkap
+   (balapak: 11 deret terisi; tabur: motif tabur terisi).
+   Aturan harga badan balapak (contoh, konsisten): tambahan harga motif
+   adalah harga untuk badan penuh, jadi tiap deret dikenai
+   round(price_add/11) dan tambahan hari tiap deret days_add/11
+   (total hari dibulatkan). Satu motif di semua 11 deret berarti
+   tambahan harga/hari motif itu secara penuh (selisih pembulatan kecil). */
 async function validateDesign(input,requireComplete){
  let d=input&&typeof input==='object'?input:{};
  if(isLegacyDesign(d))d=convertLegacyDesign(d);
@@ -487,33 +500,69 @@ async function validateDesign(input,requireComplete){
  const pricing=await studioPricing();
  const zones={};let price=pricing.base_price+pricing.makau[makau];
  let days=pricing.base_days,filled=0;
+ const validateSel=async(sel,purpose,label)=>{
+  const motifId=Number(sel&&sel.motif_id);
+  if(!Number.isInteger(motifId)||motifId<1)throw new Error('Motif pada '+label+' tidak valid');
+  const color=String((sel&&sel.color)||'').toLowerCase();
+  if(!validHexColor(color))throw new Error('Warna motif pada '+label+' tidak valid');
+  const motif=await qGet('SELECT * FROM motifs WHERE id=? AND active=1',motifId);
+  if(!motif)throw new Error('Motif pada '+label+' tidak ditemukan atau tidak aktif');
+  if(!motifPurposes(motif).includes(purpose)){
+   if(purpose==='badan_balapak'||purpose==='badan_tabur')
+    throw new Error(type==='balapak'
+     ?'Motif '+motif.name+' bukan motif badan balapak (motif tabur tidak bisa digabungkan dengan Balapak Penuh)'
+     :'Motif '+motif.name+' bukan motif tabur (balapak penuh tidak bisa digabungkan dengan Motif Tabur)');
+   throw new Error('Motif '+motif.name+' tidak diizinkan untuk '+label);
+  }
+  return{motif,color};
+ };
+ const selSnapshot=(motif,color,extra)=>({motif_id:motif.id,motif_name:motif.name,
+  pattern_key:motif.pattern_key,image_url:motif.image_url||'',color,
+  price_add:motif.price_add,days_add:motif.days_add,is_example:!!motif.is_example,...(extra||{})});
  for(const zone of STUDIO_ZONES){
+  if(zone.key==='badan'&&type==='balapak'){zones.badan=null;continue}
   const sel=zonesIn[zone.key];
   if(!sel){zones[zone.key]=null;continue}
-  const purpose=zone.key==='badan'?(type==='balapak'?'badan_balapak':'badan_tabur'):zone.purpose;
-  const motifId=Number(sel.motif_id);
-  if(!Number.isInteger(motifId)||motifId<1)throw new Error('Motif pada zona '+zone.label+' tidak valid');
-  const color=String(sel.color||'').toLowerCase();
-  if(!validHexColor(color))throw new Error('Warna motif pada zona '+zone.label+' tidak valid');
-  const motif=await qGet('SELECT * FROM motifs WHERE id=? AND active=1',motifId);
-  if(!motif)throw new Error('Motif pada zona '+zone.label+' tidak ditemukan atau tidak aktif');
-  if(!motifPurposes(motif).includes(purpose)){
-   if(zone.key==='badan')
-    throw new Error(type==='balapak'
-     ?'Motif '+motif.name+' adalah motif tabur; Songket Balapak Penuh tidak bisa digabungkan dengan motif tabur'
-     :'Motif '+motif.name+' adalah motif balapak penuh; Songket Motif Tabur tidak bisa digabungkan dengan motif balapak');
-   throw new Error('Motif '+motif.name+' tidak diizinkan untuk zona '+zone.label);
-  }
-  zones[zone.key]={motif_id:motif.id,motif_name:motif.name,pattern_key:motif.pattern_key,image_url:motif.image_url||'',
-   color,price_add:motif.price_add,days_add:motif.days_add,is_example:!!motif.is_example};
+  const purpose=zone.key==='badan'?'badan_tabur':zone.purpose;
+  const{motif,color}=await validateSel(sel,purpose,'zona '+zone.label);
+  zones[zone.key]=selSnapshot(motif,color);
   price+=motif.price_add;days+=motif.days_add;filled++;
  }
- if(requireComplete&&filled<STUDIO_ZONES.length)
-  throw new Error('Isi kelima zona kain (tumpal atas, tumpal bawah, tepi kiri, tepi kanan, badan) dulu sebelum Pre-Order desain ini');
- return{design:{type,base_color:baseColor,makau,zones},
-  price,days,filled,
+ let bodyRows=[];
+ if(type==='balapak'){
+  let rowsIn=Array.isArray(d.body_rows)?d.body_rows:null;
+  if(!rowsIn&&zonesIn.badan)rowsIn=Array(STUDIO_BODY_ROWS).fill(zonesIn.badan);
+  if(!rowsIn)rowsIn=[];
+  if(rowsIn.length>STUDIO_BODY_ROWS)
+   throw new Error('Badan balapak tidak boleh lebih dari '+STUDIO_BODY_ROWS+' deret motif pada kain '+STUDIO_CLOTH_LENGTH_CM+' cm');
+  bodyRows=Array(STUDIO_BODY_ROWS).fill(null);
+  for(let i=0;i<rowsIn.length;i++){
+   const sel=rowsIn[i];if(!sel)continue;
+   const{motif,color}=await validateSel(sel,'badan_balapak','deret badan '+(i+1));
+   const rowPrice=Math.round(motif.price_add/STUDIO_BODY_ROWS);
+   bodyRows[i]=selSnapshot(motif,color,{row:i+1,price_add_row:rowPrice,
+    days_add_row:+(motif.days_add/STUDIO_BODY_ROWS).toFixed(3)});
+   price+=rowPrice;days+=motif.days_add/STUDIO_BODY_ROWS;filled++;
+  }
+ }
+ const totalParts=type==='balapak'?4+STUDIO_BODY_ROWS:STUDIO_ZONES.length;
+ if(requireComplete&&filled<totalParts){
+  if(type==='balapak'){
+   const missing=bodyRows.map((r,i)=>r?null:i+1).filter(Boolean);
+   const zoneMissing=STUDIO_ZONES.filter(z=>z.key!=='badan'&&!zones[z.key]).map(z=>z.label);
+   throw new Error('Lengkapi desain dulu sebelum Pre-Order: '
+    +(zoneMissing.length?'zona '+zoneMissing.join(', ')+' kosong. ':'')
+    +(missing.length?'Deret badan '+missing.join(', ')+' dari '+STUDIO_BODY_ROWS+' masih kosong.':''));
+  }
+  throw new Error('Isi kelima zona kain (tumpal atas, tumpal bawah, tepi kiri, tepi kanan, badan tabur) dulu sebelum Pre-Order desain ini');
+ }
+ days=Math.round(days);
+ return{design:{type,base_color:baseColor,makau,cloth_length_cm:STUDIO_CLOTH_LENGTH_CM,zones,body_rows:bodyRows},
+  price,days,filled,total_parts:totalParts,
   breakdown:{base_price:pricing.base_price,makau_price:pricing.makau[makau],
-   motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days}};
+   motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days,
+   cloth_length_cm:STUDIO_CLOTH_LENGTH_CM,body_row_count:type==='balapak'?STUDIO_BODY_ROWS:0,
+   body_rows_filled:bodyRows.filter(Boolean).length}};
 }
 /* Tekstur foto motif asli Pak untuk motif peniru foto. Nilai image_url
    bawaan di bawah adalah kunci pemetaan frontend ke data URI base64 yang
@@ -548,17 +597,19 @@ const STUDIO_SEED_MOTIFS=[
  ['Tampuk Manggih','bungo-tanjung','ringan',200000,3,['badan_tabur','tepi']]];
 function studioSeedTemplates(ids){
  const z=(motif,color)=>({motif_id:ids[motif],color});
+ const rows=(motifs,color)=>Array.from({length:STUDIO_BODY_ROWS},
+  (_,i)=>z(motifs[i%motifs.length],color));
  return[
-  ['Balapak Marun Gold','Tekstur foto motif balapak penuh asli Pak: dasar marun, makau gold rapat, tumpal belah ketupat memanjang berisi bunga bintang dan ornamen bertingkat di dua ujung, lajur tepi berkolom motif, badan pita motif berulang.',
+  ['Balapak Marun Gold','Tekstur foto motif balapak penuh asli Pak pada kain 180 cm: dasar marun, makau gold rapat, tumpal belah ketupat di dua ujung, lajur tepi berkolom motif, dan 11 deret motif badan berulang dari foto motif badan asli.',
    {type:'balapak',base_color:'#4a0f14',makau:'gold',zones:{
     tumpal_atas:z('Tumpal Pucuk Bunga','#7a1f1f'),tumpal_bawah:z('Tumpal Pucuk Bunga','#7a1f1f'),
-    tepi_kiri:z('Tepi Balapak','#7a1f1f'),tepi_kanan:z('Tepi Balapak','#7a1f1f'),
-    badan:z('Balapak Pandai Sikek','#7a1f1f')}}],
+    tepi_kiri:z('Tepi Balapak','#7a1f1f'),tepi_kanan:z('Tepi Balapak','#7a1f1f'),badan:null},
+   body_rows:rows(['Badan Kisi Belah Ketupat','Badan Bunga Marun','Badan Geometris Makau'],'#7a1f1f')}],
   ['Balapak Klasik Hitam','Hitam dan marun dengan makau gold, badan motif penuh yang megah.',
    {type:'balapak',base_color:'#1a1512',makau:'gold',zones:{
     tumpal_atas:z('Rangkiang','#7a1f1f'),tumpal_bawah:z('Rangkiang','#7a1f1f'),
-    tepi_kiri:z('Balah Ketupat','#7a1f1f'),tepi_kanan:z('Balah Ketupat','#7a1f1f'),
-    badan:z('Itiak Pulang Patang','#a83232')}}],
+    tepi_kiri:z('Balah Ketupat','#7a1f1f'),tepi_kanan:z('Balah Ketupat','#7a1f1f'),badan:null},
+   body_rows:rows(['Itiak Pulang Patang'],'#a83232')}],
   ['Tabur Pengantin Marun','Dasar marun dengan motif tabur bunga dan makau gold untuk hari istimewa.',
    {type:'tabur',base_color:'#4a0f14',makau:'gold',zones:{
     tumpal_atas:z('Kaluak Limo','#c9a84c'),tumpal_bawah:z('Kaluak Limo','#c9a84c'),
@@ -592,6 +643,25 @@ async function seedStudio(){
     await qRun('UPDATE motifs SET image_url=? WHERE id=?',STUDIO_SEED_TEXTURES[name]||'',ex.id);
   }
   await setSetting('studio_v5_seeded','1');
+ }
+ /* Migrasi v6: badan balapak menjadi 11 deret motif pada kain 180 cm.
+    Templat contoh balapak diperbarui ke body_rows; motif gabungan
+    Balapak Pandai Sikek tetap aktif agar desain/snapshot lama tetap
+    bisa dirender, tetapi disembunyikan dari picker customer (frontend).
+    Desain tersimpan lama tidak disentuh; dikonversi saat dibuka. */
+ async function seedStudioV6(){
+  if(await setting('studio_v6_seeded'))return;
+  const all=await qAll('SELECT id,name FROM motifs ORDER BY id');
+  const ids={};for(const m of all)if(!(m.name in ids))ids[m.name]=m.id;
+  if(ids['Badan Kisi Belah Ketupat']&&ids['Tumpal Pucuk Bunga']){
+   for(const tp of studioSeedTemplates(ids).filter(x=>x[2].type==='balapak')){
+    const ex=await qGet('SELECT * FROM studio_templates WHERE name=? ORDER BY id LIMIT 1',tp[0]);
+    if(ex&&ex.is_example)
+     await qRun('UPDATE studio_templates SET description=?,design_json=? WHERE id=?',
+      tp[1],JSON.stringify(tp[2]),ex.id);
+   }
+  }
+  await setSetting('studio_v6_seeded','1');
  }
  if(!await setting('studio_seeded')){
   const ids={};let sort=0;
@@ -666,6 +736,7 @@ async function seedStudio(){
    await setSetting('studio_v4_seeded','1');
   }
   await seedStudioV5();
+  await seedStudioV6();
   return;
  }
  const motifsNow=await qAll('SELECT * FROM motifs ORDER BY sort,id');
@@ -691,6 +762,7 @@ async function seedStudio(){
  await setSetting('studio_v3_seeded','1');
  await setSetting('studio_v4_seeded','1');
  await seedStudioV5();
+ await seedStudioV6();
 }
 async function seed(){
  if(!await qGet("SELECT id FROM users WHERE email='admin@merisongket.local'")){
@@ -1123,14 +1195,14 @@ async function api(req,res,pathname,query){
    const templates=(await qAll('SELECT * FROM studio_templates WHERE active=1 ORDER BY sort,id'))
     .map(t=>{let design=null;try{design=JSON.parse(t.design_json)}catch{}
      return{id:t.id,name:t.name,description:t.description,design,is_example:!!t.is_example}});
-   return send(res,200,{types:STUDIO_TYPES,zones:STUDIO_ZONES,purposes:STUDIO_PURPOSES,motifs,templates,pricing:await studioPricing(),
+   return send(res,200,{types:STUDIO_TYPES,zones:STUDIO_ZONES,purposes:STUDIO_PURPOSES,motifs,templates,pricing:await studioPricing(),cloth_length_cm:STUDIO_CLOTH_LENGTH_CM,body_row_count:STUDIO_BODY_ROWS,
     patterns:STUDIO_PATTERNS,makau:STUDIO_MAKAU});
   }
   if(pathname==='/api/studio/quote'&&method==='POST'){
    if(!rateLimit(req,res,'studio-quote',60,6e4))return;
    const b=await jsonBody(req);
    const q=await validateDesign(b.design,!!b.require_complete);
-   return send(res,200,{price:q.price,days:q.days,filled:q.filled,breakdown:q.breakdown,design:q.design});
+   return send(res,200,{price:q.price,days:q.days,filled:q.filled,total_parts:q.total_parts,breakdown:q.breakdown,design:q.design});
   }
   if((m=/^\/api\/studio\/shared\/([A-Za-z0-9_-]{20,80})$/.exec(pathname))&&method==='GET'){
    const row=await qGet('SELECT * FROM saved_designs WHERE share_token=?',m[1]);
@@ -1667,6 +1739,8 @@ async function api(req,res,pathname,query){
      if(d.makau)makauCount[d.makau]=(makauCount[d.makau]||0)+1;
      const dtype=d.type||(isLegacyDesign(d)?'lama':'');if(dtype)typeCount[dtype]=(typeCount[dtype]||0)+1;
      for(const z of Object.values(d.zones||{}))if(z&&z.motif_name)
+      motifCount[z.motif_name]=(motifCount[z.motif_name]||0)+1;
+     for(const z of(d.body_rows||[]))if(z&&z.motif_name)
       motifCount[z.motif_name]=(motifCount[z.motif_name]||0)+1;}
     const top=obj=>Object.entries(obj).map(([name,count])=>({name,count}))
      .sort((a,b)=>b.count-a.count).slice(0,10);
