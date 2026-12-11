@@ -428,7 +428,9 @@ const STUDIO_PURPOSES=[
  {key:'badan_tabur',label:'Motif Badan Tabur'}];
 const STUDIO_PURPOSE_KEYS=STUDIO_PURPOSES.map(x=>x.key);
 const STUDIO_LEGACY_ZONE_KEYS=['kepala','tabur','tepi_atas','tepi_bawah','pinggir_kiri','pinggir_kanan'];
-const STUDIO_PATTERNS=['pucuk-rebung','tanjak-lawang','bungo-tanjung','kaluak-paku','saik-galamai','bintang','itiak-pulang-patang','rangkiang'];
+const STUDIO_PATTERNS=['pucuk-rebung','tanjak-lawang','bungo-tanjung','kaluak-paku','saik-galamai','bintang','itiak-pulang-patang','rangkiang',
+ // Pola meniru komposisi balapak penuh pada foto songket asli Pak.
+ 'balapak-pandai-sikek','tumpal-pucuk-bunga','tepi-balapak'];
 const STUDIO_MAKAU=['silver','gold','tembaga'];
 const STUDIO_COMPLEXITY=['ringan','sedang','rumit','sangat_rumit'];
 async function studioPricing(){
@@ -510,6 +512,11 @@ async function validateDesign(input,requireComplete){
    motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days}};
 }
 const STUDIO_SEED_MOTIFS=[
+ // Tiga motif pertama meniru motif balapak penuh pada foto songket asli Pak:
+ // pita badan berulang, tumpal segitiga berisi bunga, lajur tepi bergaris.
+ ['Balapak Pandai Sikek','balapak-pandai-sikek','sangat_rumit',650000,10,['badan_balapak']],
+ ['Tumpal Pucuk Bunga','tumpal-pucuk-bunga','rumit',450000,7,['tumpal']],
+ ['Tepi Balapak','tepi-balapak','rumit',300000,4,['tepi']],
  ['Pucuk Rebung','pucuk-rebung','sedang',300000,5,['tumpal']],
  ['Tanjak Lawang','tanjak-lawang','rumit',450000,7,['tumpal','badan_balapak']],
  ['Rangkiang','rangkiang','sangat_rumit',550000,9,['tumpal','badan_balapak']],
@@ -524,11 +531,11 @@ const STUDIO_SEED_MOTIFS=[
 function studioSeedTemplates(ids){
  const z=(motif,color)=>({motif_id:ids[motif],color});
  return[
-  ['Balapak Marun Gold','Meniru komposisi songket asli Pak: dasar marun, makau gold, tumpal pucuk besar di dua ujung, badan balapak penuh.',
+  ['Balapak Marun Gold','Meniru motif balapak penuh pada foto songket asli Pak: dasar marun, makau gold rapat, tumpal pucuk segitiga berisi bunga di dua ujung, lajur tepi bergaris, badan pita motif berulang.',
    {type:'balapak',base_color:'#4a0f14',makau:'gold',zones:{
-    tumpal_atas:z('Pucuk Rebung','#7a1f1f'),tumpal_bawah:z('Pucuk Rebung','#7a1f1f'),
-    tepi_kiri:z('Saik Galamai','#7a1f1f'),tepi_kanan:z('Saik Galamai','#7a1f1f'),
-    badan:z('Tanjak Lawang','#7a1f1f')}}],
+    tumpal_atas:z('Tumpal Pucuk Bunga','#7a1f1f'),tumpal_bawah:z('Tumpal Pucuk Bunga','#7a1f1f'),
+    tepi_kiri:z('Tepi Balapak','#7a1f1f'),tepi_kanan:z('Tepi Balapak','#7a1f1f'),
+    badan:z('Balapak Pandai Sikek','#7a1f1f')}}],
   ['Balapak Klasik Hitam','Hitam dan marun dengan makau gold, badan motif penuh yang megah.',
    {type:'balapak',base_color:'#1a1512',makau:'gold',zones:{
     tumpal_atas:z('Rangkiang','#7a1f1f'),tumpal_bawah:z('Rangkiang','#7a1f1f'),
@@ -565,7 +572,7 @@ async function seedStudio(){
     contoh lama dinonaktifkan dan diganti templat balapak/tabur. Motif &
     templat buatan admin (bukan contoh) tidak ditimpa; nilai zona lama pada
     motif admin dipetakan ke peruntukan baru. Sekali jalan. */
- if(await setting('studio_v2_seeded'))return;
+ if(!await setting('studio_v2_seeded')){
  const existing=await qAll('SELECT * FROM motifs ORDER BY sort,id');
  const byName={};
  for(const m of existing)byName[m.name]=m;
@@ -604,6 +611,35 @@ async function seedStudio(){
     tp[0],tp[1],JSON.stringify(tp[2]),++sort,t);
  }
  await setSetting('studio_v2_seeded','1');
+ }
+ /* Migrasi pola balapak meniru foto songket asli Pak untuk database yang
+    sudah ter-seed: motif contoh Balapak Pandai Sikek, Tumpal Pucuk Bunga,
+    dan Tepi Balapak ditambah bila belum ada, urutan tampil motif contoh
+    mengikuti daftar seed, dan templat contoh Balapak Marun Gold memakai
+    ketiganya. Motif/templat buatan admin (bukan contoh) tidak ditimpa;
+    desain tersimpan dan snapshot pesanan lama tidak disentuh. Sekali jalan. */
+ if(await setting('studio_v3_seeded'))return;
+ const motifsNow=await qAll('SELECT * FROM motifs ORDER BY sort,id');
+ const byNameNow={};
+ for(const m of motifsNow)byNameNow[m.name]=m;
+ let maxSortNow=motifsNow.reduce((a,m)=>Math.max(a,m.sort||0),0);
+ for(const r of STUDIO_SEED_MOTIFS){
+  if(byNameNow[r[0]])continue;
+  const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
+   r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSortNow,t);
+  byNameNow[r[0]]={id:info.lastInsertRowid,name:r[0],is_example:1};
+ }
+ for(let i=0;i<STUDIO_SEED_MOTIFS.length;i++){
+  const m=byNameNow[STUDIO_SEED_MOTIFS[i][0]];
+  if(m&&m.is_example)await qRun('UPDATE motifs SET sort=? WHERE id=?',i+1,m.id);
+ }
+ const idsNow={};for(const n of Object.keys(byNameNow))idsNow[n]=byNameNow[n].id;
+ const balapakTemplate=studioSeedTemplates(idsNow)[0];
+ const existingTemplate=await qGet("SELECT * FROM studio_templates WHERE name='Balapak Marun Gold' ORDER BY id LIMIT 1");
+ if(existingTemplate&&existingTemplate.is_example)
+  await qRun('UPDATE studio_templates SET description=?,design_json=? WHERE id=?',
+   balapakTemplate[1],JSON.stringify(balapakTemplate[2]),existingTemplate.id);
+ await setSetting('studio_v3_seeded','1');
 }
 async function seed(){
  if(!await qGet("SELECT id FROM users WHERE email='admin@merisongket.local'")){

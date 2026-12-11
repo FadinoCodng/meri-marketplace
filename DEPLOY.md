@@ -109,3 +109,10 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 - Harga dan estimasi desain selalu dihitung ulang server saat checkout;
   snapshot desain terkunci tersimpan bersama pesanan dan tampil sebagai
   lembar produksi di detail pesanan admin.
+- Pola prosedural `balapak-pandai-sikek` (badan pita motif berulang),
+  `tumpal-pucuk-bunga` (tumpal segitiga berisi bunga), dan `tepi-balapak`
+  (lajur tepi bergaris) meniru komposisi balapak penuh pada foto songket
+  asli Pak; templat contoh Balapak Marun Gold memakai ketiganya dengan
+  dasar marun + makau gold. Warna motif/dasar dan makau tetap mengikuti
+  pilihan customer. Migrasi `studio_v3_seeded` menambah motif contoh itu
+  ke database lama tanpa menimpa motif/templat buatan admin.
