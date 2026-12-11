@@ -46,7 +46,12 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
   `https://meri-marketplace.vercel.app/api/auth/google/callback`
   (sesuaikan domain). Tanpa ini, tombol Google menampilkan pesan belum aktif.
 - `APP_BASE_URL` (opsional): alamat publik aplikasi, misalnya
-  `https://meri-marketplace.vercel.app`, dipakai untuk redirect URI Google. Bila kosong, alamat diambil dari request.
+  `https://meri-marketplace.vercel.app`, dipakai untuk redirect URI Google
+  serta URL absolut SEO (canonical, Open Graph, `sitemap.xml`, `robots.txt`,
+  JSON-LD). Saat domain resmi aktif, isi dengan domain resmi
+  (mis. `https://merisongket.id`) lalu daftarkan
+  `https://merisongket.id/sitemap.xml` di Google Search Console.
+  Bila kosong, alamat diambil dari request.
 - **Payment gateway Midtrans (Virtual Account + QRIS dinamis):**
   `MIDTRANS_SERVER_KEY` (Server Key dari dashboard Midtrans — sandbox dulu
   untuk uji coba, produksi setelah verifikasi selesai),

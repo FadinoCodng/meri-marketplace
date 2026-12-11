@@ -14,7 +14,7 @@ const I18N_DICT={"Songket asli Nagari Pandai Sikek": "Authentic songket from Nag
 Object.assign(I18N_DICT,{"Harga Coret (Rp) — opsional, kosongkan bila tidak diskon":"Compare-at Price (Rp) — optional, leave empty if not discounted","Diskon":"Discount","Harga coret harus lebih besar dari harga jual (atau kosongkan bila tidak diskon)":"Compare-at price must be higher than the selling price (or leave it empty if not discounted)"});
 Object.assign(I18N_DICT,{"Alamat": "Address", "Harga": "Price", "Nama": "Name", "Pilih": "Select", "hari": "days", "Informasi produk": "Product information", "Konfirmasi Password Baru*": "Confirm New Password*", "Password Baru*": "New Password*", "Meri Songket | Pembuatan Akun": "Meri Songket | Account Creation", "Belum Dibalas": "Not Replied Yet", "Belum dibalas": "Not replied yet", "Sudah dibalas": "Replied", "Belum ada sesi flash sale.": "No flash sale sessions yet.", "Belum ada ulasan customer. Ulasan muncul setelah customer menyelesaikan pesanan dan memberi penilaian.": "No customer reviews yet. Reviews appear after customers complete orders and leave ratings.", "Berat Produk (gram)* — untuk hitung ongkir": "Product Weight (grams)* — for shipping calculation", "Buat Flash Sale": "Create Flash Sale", "Cari nama atau email pengguna": "Search user name or email", "Cari produk, customer, atau isi ulasan": "Search product, customer, or review text", "Customer tidak menulis komentar.": "The customer did not write a comment.", "Dari pesanan customer yang selesai": "From completed customer orders", "Estimasi Maks (hari)": "Max Estimate (days)", "Estimasi Min (hari)": "Min Estimate (days)", "Estimasi PO (hari)": "Pre-Order Estimate (days)", "Estimasi Tiba (hari)": "Arrival Estimate (days)", "Hapus Balasan": "Delete Reply", "Harga (Rp)*": "Price (Rp)*", "Harga Flash (Rp)*": "Flash Price (Rp)*", "Harga flash dihitung server saat checkout selama sesi berjalan dan kuota tersisa. Setelah sesi berakhir atau kuota habis, harga kembali normal otomatis.": "Flash prices are calculated by the server at checkout while the session runs and quota remains. After the session ends or quota runs out, prices return to normal automatically.", "Isi data produk Ready atau Pre-Order. Untuk mengubah produk yang sudah ada, klik tombol Edit pada tabel di bawah.": "Enter Ready or Pre-Order product details. To change an existing product, click Edit in the table below.", "Kosong = tidak tersedia": "Empty = not available", "Lihat Produk": "View Product", "Mis. Koleksi Klasik": "E.g. Classic Collection", "Nama Ekspedisi*": "Courier Name*", "Nama Layanan*": "Service Name*", "Nama Produk*": "Product Name*", "Nama Sesi*": "Session Name*", "Produk bertanda CONTOH adalah data sementara, ganti dengan produk asli.": "Products marked SAMPLE are temporary data; replace them with real products.", "Ready — stok siap kirim": "Ready — stock ready to ship", "Pre-Order — ditenun khusus": "Pre-Order — woven especially for you", "Screenshot Paket Sudah Diterima Customer": "Screenshot of Package Received by Customer", "Semua ulasan": "All reviews", "Simpan Banner": "Save Banner", "Simpan Produk": "Save Product", "Simpan Tarif": "Save Rates", "Stok / Kuota PO*": "Stock / Pre-Order Quota*", "Stok/Kuota": "Stock/Quota", "Tambah Layanan": "Add Service", "Tambah Layanan Ekspedisi": "Add Courier Service", "Tambah Produk": "Add Product", "Tidak ada pengguna yang cocok.": "No matching users.", "Tidak ada ulasan yang cocok.": "No matching reviews.", "Tidak tampil di halaman produk": "Not shown on the product page", "Tulis balasan resmi toko untuk ulasan ini...": "Write the store's official reply to this review...", "Unggah screenshot aplikasi ekspedisi untuk memastikan paket sudah diterima ekspedisi / sudah diterima customer. Gambar tampil di lacak pesanan customer.": "Upload a courier app screenshot to confirm the package was received by the courier / received by the customer. The image appears in the customer's order tracking.", "Balasan dihapus": "Reply deleted", "Banner promo disimpan": "Promo banner saved", "Flash sale aktif": "Flash sale active", "Flash sale dibuat": "Flash sale created", "Layanan ekspedisi ditambahkan": "Courier service added", "Produk dinonaktifkan": "Product deactivated", "Produk disimpan": "Product saved", "Screenshot bukti pengiriman tersimpan": "Shipping proof screenshot saved", "Status tampil ulasan diperbarui": "Review visibility updated", "Tarif disimpan": "Rates saved", "Hapus balasan admin untuk ulasan ini?": "Delete the admin reply for this review?", "Nonaktifkan layanan ini?": "Deactivate this service?", "Nonaktifkan produk ini dari toko?": "Deactivate this product from the store?", "Ekspedisi & Ongkir": "Couriers & Shipping", "Promo & Flash Sale": "Promotions & Flash Sale", "Ulasan Customer": "Customer Reviews",  "Kupon & Voucher": "Coupons & Vouchers", "Gambaran toko hari ini: omzet, pesanan, dan PO yang mendekati batas pelunasan.": "Today's store overview: revenue, orders, and pre-orders nearing settlement deadlines.", "Semua pesanan customer. Buka detail atau majukan status pesanan dari sini.": "All customer orders. Open details or advance order status from here.", "Bukti transfer yang menunggu pemeriksaan. Setujui atau tolak dengan alasan.": "Transfer proofs awaiting review. Approve or reject with a reason.", "Tambah, ubah, dan nonaktifkan produk Ready maupun Pre-Order.": "Add, edit, and deactivate Ready and Pre-Order products.", "Daftar customer yang terdaftar di marketplace.": "Customers registered on the marketplace.", "Layanan ekspedisi dan tarif ongkir per kg per zona tujuan. Tarif awal adalah estimasi, sesuaikan dengan tarif sebenarnya.": "Courier services and shipping rates per kg by destination zone. Initial rates are estimates; adjust them to actual rates.", "Kode kupon diskon dan gratis ongkir. Kupon bertanda CONTOH masih nonaktif sampai Anda mengaktifkannya.": "Discount and free-shipping coupon codes. Coupons marked SAMPLE stay inactive until you activate them.", "Banner pengumuman promo dan sesi flash sale dengan harga coret, kuota, dan hitung mundur.": "Promo announcement banner and flash sale sessions with strikethrough prices, quotas, and countdowns.", "Penilaian dari pesanan selesai. Balas ulasan, ubah atau hapus balasan, dan sembunyikan ulasan yang tidak pantas.": "Ratings from completed orders. Reply to reviews, edit or delete replies, and hide inappropriate reviews.",  "Kabar terbaru untuk admin: pesanan dan bukti pembayaran masuk.": "Latest news for the admin: incoming orders and payment proofs."});
 Object.assign(I18N_DICT,{"Batalkan kupon":"Remove coupon","Kupon dibatalkan. Total kembali seperti semula.":"Coupon removed. The total is back to normal.","Masukkan kode voucher dulu.":"Enter a voucher code first.","Kode kupon tidak ditemukan":"Coupon code not found","Kupon ini belum aktif":"This coupon is not active yet","Masuk untuk memakai voucher akun baru":"Sign in to use the new-account voucher","Voucher akun baru belum diklaim. Klaim dulu di Akun Saya":"The new-account voucher has not been claimed yet. Claim it first in My Account","Kupon ini belum berlaku":"This coupon is not valid yet","Kupon ini sudah kedaluwarsa":"This coupon has expired","Kuota kupon ini sudah habis":"This coupon quota is used up","Kupon ini sudah pernah Anda gunakan":"You have already used this coupon","Kupon ini khusus produk Pre-Order":"This coupon is for Pre-Order products only","Kupon ini khusus produk Ready":"This coupon is for Ready products only","Kupon ini tidak memberi diskon untuk pesanan ini":"This coupon gives no discount for this order"});
-Object.assign(I18N_DICT,{". DP bebas Anda tentukan, sisanya dilunasi paling lambat": ". Set your deposit freely; settle the rest by", "Mis. Flash Sale hari ini — stok terbatas": "E.g. Flash Sale today — limited stock", "Sesi bertanda CONTOH masih nonaktif/terjadwal. Periksa harga dan waktunya, lalu aktifkan bila sudah sesuai.": "Sessions marked SAMPLE are still inactive/scheduled. Check their prices and times, then activate them when ready.", "DP PO: bebas ditentukan customer.": "Pre-Order deposit: set freely by the customer."});
+Object.assign(I18N_DICT,{". DP bebas Anda tentukan, sisanya dilunasi paling lambat": ". Set your deposit freely; settle the rest by", "Mis. Flash Sale hari ini — stok terbatas": "E.g. Flash Sale today — limited stock", "Sesi bertanda CONTOH masih nonaktif/terjadwal. Periksa harga dan waktunya, lalu aktifkan bila sudah sesuai.": "Sessions marked SAMPLE are still inactive/scheduled. Check their prices and times, then activate them when ready.", "DP PO: bebas ditentukan customer.": "Pre-Order deposit: set freely by the customer.", "Tanpa biaya admin tambahan — nominal yang Anda bayar sama dengan total pesanan.": "No additional admin fees — the amount you pay equals your order total."});
 Object.assign(I18N_DICT,{"Pembayaran Midtrans":"Midtrans Payment","Nominal sudah terisi otomatis sesuai tagihan. Status pesanan berubah setelah pembayaran terkonfirmasi.":"The amount is filled in automatically from your bill. Your order status updates once payment is confirmed.","Pilih Bank":"Select Bank","Buat Tagihan Midtrans":"Create Midtrans Bill","Tagihan Midtrans dibuat":"Midtrans bill created","Nomor Virtual Account":"Virtual Account Number","Salin Nomor VA":"Copy VA Number","Pindai QRIS ini dengan aplikasi pembayaran Anda.":"Scan this QRIS with your payment app.","Kode QRIS":"QRIS Code","Salin Kode QRIS":"Copy QRIS Code","Cek Status Pembayaran":"Check Payment Status","Menunggu pembayaran":"Awaiting payment","Sudah dibayar":"Paid","Kedaluwarsa":"Expired","Gagal":"Failed","Dikembalikan":"Refunded","Pembayaran terkonfirmasi":"Payment confirmed","Pembayaran belum diterima":"Payment not received yet","Tersalin":"Copied","Nominal:":"Amount:","Bayar sebelum":"Pay before","Nominal yang dibayar:":"Amount to pay:"});
 Object.assign(I18N_DICT,{"VA & QRIS Midtrans": "Midtrans VA & QRIS", "Pembayaran Midtrans": "Midtrans Payment", "Virtual Account & QRIS dengan nominal otomatis": "Virtual Account & QRIS with the amount filled in automatically", "Karya yang telah selesai ditenun dan menunggu pemiliknya. Bayar melalui payment gateway Midtrans (Virtual Account atau QRIS) dengan nominal otomatis, dan pesanan diproses setelah pembayaran terkonfirmasi.": "Finished pieces waiting for their owner. Pay through the Midtrans payment gateway (Virtual Account or QRIS) with the amount filled in automatically, and your order is processed once payment is confirmed.", "Marketplace ini menghubungkan koleksi ready, pesanan PO, pembayaran melalui payment gateway Midtrans, dan pelacakan pesanan dalam satu pengalaman yang rapi.": "This marketplace brings together the ready collection, pre-orders, payment through the Midtrans payment gateway, and order tracking in one seamless experience.", "Virtual Account & QRIS, nominal otomatis": "Virtual Account & QRIS, amount filled in automatically", "Bayar via Midtrans": "Pay via Midtrans", "Pilih Virtual Account atau QRIS; nominal terisi otomatis dan status terkonfirmasi setelah pembayaran diterima.": "Choose Virtual Account or QRIS; the amount is filled in automatically and the status is confirmed once payment is received.", "Ditenun tangan · bayar melalui Midtrans (Virtual Account/QRIS) · pengiriman bisa dilacak dengan nomor resi.": "Handwoven · pay via Midtrans (Virtual Account/QRIS) · shipping trackable with a tracking number.", "Melalui Midtrans (Virtual Account/QRIS)": "Via Midtrans (Virtual Account/QRIS)", "Virtual Account & QRIS": "Virtual Account & QRIS", "Pilih karya pre-order, tentukan sendiri nominal DP saat checkout, lalu bayar DP melalui payment gateway Midtrans (Virtual Account atau QRIS) dengan nominal otomatis. Estimasi selesai dan batas pelunasan tertera jelas pada pesanan Anda; sisa pembayaran dilunasi sebelum batas tersebut.": "Choose a pre-order piece, set your own deposit amount at checkout, then pay the deposit through the Midtrans payment gateway (Virtual Account or QRIS) with the amount filled in automatically. The completion estimate and settlement deadline are stated clearly on your order; settle the remainder before that deadline.", "Seluruh pembayaran dilakukan melalui payment gateway Midtrans pada detail pesanan: pilih Virtual Account bank atau QRIS, nominal tagihan terisi otomatis, dan status pesanan berubah setelah pembayaran terkonfirmasi. Jangan transfer manual ke rekening atau QRIS lain di luar tagihan yang tampil di situs ini.": "All payments are made through the Midtrans payment gateway on your order details: choose a bank Virtual Account or QRIS, the bill amount is filled in automatically, and your order status updates once payment is confirmed. Do not transfer manually to any account or QRIS other than the bill shown on this site.", "Midtrans — Virtual Account / QRIS": "Midtrans — Virtual Account / QRIS", "Setelah pesanan dibuat, buat tagihan Midtrans pada detail pesanan lalu pilih Virtual Account bank atau QRIS. Nominal terisi otomatis sesuai tagihan.": "After your order is created, create a Midtrans bill on your order details, then choose a bank Virtual Account or QRIS. The amount is filled in automatically from your bill.", "Pembayaran sedang disiapkan. Pesanan tetap dapat dibuat, tagihan Midtrans dapat dibayar setelah pembayaran aktif.": "Payment is being set up. You can still place your order; the Midtrans bill can be paid once payment is active.", "Pembayaran sedang disiapkan. Tagihan Virtual Account / QRIS Midtrans akan tampil di halaman ini setelah pembayaran aktif.": "Payment is being set up. The Midtrans Virtual Account / QRIS bill will appear on this page once payment is active.", "dan sedang menunggu verifikasi admin. Anda tidak perlu membayar lagi.": "and is awaiting admin verification. You do not need to pay again.", "Belum ada pembayaran tercatat.": "No payments recorded yet.", "Pembayaran aman melalui Midtrans (Virtual Account & QRIS).": "Secure payment via Midtrans (Virtual Account & QRIS).", "Pengaturan Pembayaran": "Payment Settings", "Pengaturan Pembayaran & Batas Waktu": "Payment & Time Limit Settings", "Status payment gateway Midtrans dan aturan batas pembayaran toko.": "Midtrans payment gateway status and store payment deadline rules.", "Customer membayar hanya melalui payment gateway Midtrans: Virtual Account dan QRIS dengan nominal otomatis.": "Customers pay only through the Midtrans payment gateway: Virtual Account and QRIS with the amount filled in automatically.", "Midtrans aktif. Tagihan Virtual Account / QRIS tersedia di detail pesanan customer.": "Midtrans is active. Virtual Account / QRIS bills are available on customers' order details.", "Midtrans belum aktif. Customer melihat pesan pembayaran sedang disiapkan sampai Server Key Midtrans dipasang di environment server.": "Midtrans is not active yet. Customers see a payment-being-set-up message until the Midtrans Server Key is installed in the server environment."});
 const I18N_PATTERNS=[
@@ -213,6 +213,70 @@ function initCountdowns(){
 const WA_NUMBER='6282383367739';
 const waLink=(text)=>'https://wa.me/'+WA_NUMBER+'?text='+encodeURIComponent(text||'Halo Meri Songket, saya ingin bertanya tentang koleksi songket.');
 const refOf=p=>'MERI-'+String(p.id).padStart(4,'0');
+/* ---------- SEO: meta/canonical per halaman + JSON-LD Organization/WebSite/Product ----------
+   Server menyuntikkan versi absolut untuk URL bersih (/koleksi, /produk/1, dst.);
+   helper ini menjaga meta tetap benar saat navigasi SPA lewat hash. */
+const seoAbs=p=>/^https?:\/\//i.test(String(p||''))?String(p):location.origin+(String(p||'/').startsWith('/')?p:'/'+p);
+function setMetaTag(attr,val,content){
+ let el=document.head.querySelector('meta['+attr+'="'+val+'"]');
+ if(!el){el=document.createElement('meta');el.setAttribute(attr,val);document.head.appendChild(el)}
+ el.setAttribute('content',content);
+}
+function orgGraph(){
+ const base=location.origin;
+ return[
+  {'@type':'Organization','@id':base+'/#organization',name:'Meri Songket',url:base+'/',logo:base+'/img/meri2.png',
+   description:'Rumah tenun songket asli Nagari Pandai Sikek, Tanah Datar, Sumatera Barat. Koleksi Ready dan Pre-Order dengan DP bebas.',
+   address:{'@type':'PostalAddress',streetAddress:'Kanang, Koto Tinggi, Nagari Pandai Sikek',addressLocality:'Tanah Datar',addressRegion:'Sumatera Barat',addressCountry:'ID'},
+   contactPoint:{'@type':'ContactPoint',telephone:'+62-823-8336-7739',contactType:'customer service',areaServed:'ID',availableLanguage:['id','en']}},
+  {'@type':'WebSite','@id':base+'/#website',name:'Meri Songket',url:base+'/',inLanguage:'id-ID',
+   publisher:{'@id':base+'/#organization'},
+   potentialAction:{'@type':'SearchAction',target:{'@type':'EntryPoint',urlTemplate:base+'/koleksi?q={search_term_string}'},'query-input':'required name=search_term_string'}}];
+}
+function setJsonLd(extraNodes){
+ let el=document.getElementById('seo-jsonld');
+ if(!el){el=document.createElement('script');el.type='application/ld+json';el.id='seo-jsonld';document.head.appendChild(el)}
+ el.textContent=JSON.stringify({'@context':'https://schema.org','@graph':[...orgGraph(),...(extraNodes||[])]});
+}
+const SEO_HOME={title:'Meri Songket — Songket Asli Pandai Sikek | Ready & Pre-Order DP Bebas',
+ description:'Meri Songket: songket asli tenun tangan Nagari Pandai Sikek, Sumatera Barat. Koleksi Ready siap kirim dan Pre-Order ditenun khusus dengan DP bebas, pembayaran Midtrans Virtual Account & QRIS.',path:'/'};
+function updateSeo({title,description,path='/',image='/img/foto1.png',type='website',robots='index,follow',extraNodes=null}={}){
+ document.title=title||SEO_HOME.title;
+ const desc=description||SEO_HOME.description,canonical=seoAbs(path),img=seoAbs(image);
+ setMetaTag('name','description',desc);
+ setMetaTag('name','robots',robots);
+ setMetaTag('property','og:type',type);
+ setMetaTag('property','og:title',document.title);
+ setMetaTag('property','og:description',desc);
+ setMetaTag('property','og:url',canonical);
+ setMetaTag('property','og:image',img);
+ setMetaTag('name','twitter:title',document.title);
+ setMetaTag('name','twitter:description',desc);
+ setMetaTag('name','twitter:image',img);
+ let link=document.head.querySelector('link[rel="canonical"]');
+ if(!link){link=document.createElement('link');link.rel='canonical';document.head.appendChild(link)}
+ link.href=canonical;
+ setJsonLd(extraNodes);
+}
+function productSeo(p){
+ const price=p.flash?p.flash.flash_price:(p.effective_price??p.price);
+ const url=location.origin+'/produk/'+p.id;
+ const status=p.type==='po'
+  ?(p.stock>0?'Pre-Order ditenun khusus ±'+p.po_days+' hari, DP bebas Anda tentukan':'Pre-Order, kuota saat ini penuh')
+  :(p.stock>0?'Ready siap kirim':'Stok saat ini habis');
+ const node={'@type':'Product','@id':url+'#product',name:p.name,sku:refOf(p),
+  category:p.category||undefined,description:String(p.description||'').trim()||undefined,
+  image:p.image?seoAbs(p.image):undefined,url,brand:{'@type':'Brand',name:'Meri Songket'},
+  offers:{'@type':'Offer',url,priceCurrency:'IDR',price:Number(price),
+   availability:p.stock>0?(p.type==='po'?'https://schema.org/PreOrder':'https://schema.org/InStock'):'https://schema.org/OutOfStock',
+   seller:{'@id':location.origin+'/#organization'}}};
+ // Rating hanya bila ada ulasan nyata; tidak pernah dikarang.
+ if(p.rating_count>0&&p.rating_avg!=null)
+  node.aggregateRating={'@type':'AggregateRating',ratingValue:Number(p.rating_avg),reviewCount:Number(p.rating_count),bestRating:5,worstRating:1};
+ updateSeo({title:p.name+' — Songket Pandai Sikek | Meri Songket',
+  description:(p.name+' ('+p.category+'), songket asli tenun tangan Nagari Pandai Sikek. '+status+'. Harga '+rp(price)+', pembayaran Midtrans Virtual Account & QRIS.').slice(0,300),
+  path:'/produk/'+p.id,image:p.image||'/img/foto1.png',type:'product',extraNodes:[node]});
+}
 let catalogState={q:'',type:'',category:'',sort:'',min:'',max:''};
 function recentIds(){try{return JSON.parse(localStorage.getItem('meri_recent')||'[]')}catch{return[]}}
 function pushRecent(id){const ids=[id,...recentIds().filter(x=>x!==id)].slice(0,8);localStorage.setItem('meri_recent',JSON.stringify(ids))}
@@ -380,6 +444,7 @@ function openFilterDrawer(){
 function accordion(title,body,open){return`<details ${open?'open':''}><summary>${title}</summary><div class="acc-body">${body}</div></details>`}
 async function renderProduct(id){
  const {product:p}=await api('/api/products/'+id);
+ productSeo(p);
  pushRecent(p.id);
  const gallery=[p.image,'/img/detail-songket-emas.png','/img/proses-penatapan.png','/img/foto3.png'].filter((v,i,a)=>v&&a.indexOf(v)===i);
  const related=products.filter(x=>x.id!==p.id&&(x.category===p.category||x.type===p.type)).slice(0,3);
@@ -737,7 +802,7 @@ async function renderCheckout(){if(!user){sessionStorage.setItem('meri_redirect'
   <div class="co-block">
    <div class="co-head"><h2>Metode Pembayaran</h2></div>
    <label class="addr-card"><input type="radio" checked disabled>
-    <span><b>Midtrans — Virtual Account / QRIS</b><br><span class="muted">Setelah pesanan dibuat, buat tagihan Midtrans pada detail pesanan lalu pilih Virtual Account bank atau QRIS. Nominal terisi otomatis sesuai tagihan.</span></span></label>
+    <span><b>Midtrans — Virtual Account / QRIS</b><br><span class="muted">Setelah pesanan dibuat, buat tagihan Midtrans pada detail pesanan lalu pilih Virtual Account bank atau QRIS. Nominal terisi otomatis sesuai tagihan.</span><br><span class="muted">Tanpa biaya admin tambahan — nominal yang Anda bayar sama dengan total pesanan.</span></span></label>
    ${settings.midtrans_enabled?'':'<div class="alert danger" style="margin-top:12px">Pembayaran sedang disiapkan. Pesanan tetap dapat dibuat, tagihan Midtrans dapat dibayar setelah pembayaran aktif.</div>'}
   </div>
   <div class="co-block">
@@ -1918,10 +1983,32 @@ async function showNotifications(){if(!user){openLoginDrawer();return}const d=aw
 
 function route(){
  closeAccountMenu();
- const raw=location.hash||'#home';
+ let raw=location.hash||'';
+ // URL bersih dari sitemap/tautan luar (/koleksi, /produk/1, /cerita, ...) tanpa hash:
+ // petakan ke rute SPA yang sama. Bila hash ada, hash yang menang (navigasi internal).
+ if(!raw||raw==='#'){
+  const pm=/^\/produk\/(\d+)$/.exec(location.pathname);
+  if(pm)raw='#produk-'+pm[1];
+  else if(['/koleksi','/cerita','/penenun','/layanan'].includes(location.pathname))
+   raw='#'+location.pathname.slice(1)+(location.search||'');
+  else raw='#home';
+ }
  const qi=raw.indexOf('?');
  const path=qi<0?raw:raw.slice(0,qi);
  const params=new URLSearchParams(qi<0?'':raw.slice(qi+1));
+ // Meta/canonical per halaman; halaman akun/checkout/admin tidak diindeks.
+ const seoPages={
+  '#home':SEO_HOME,
+  '#koleksi':{title:'Koleksi Songket Pandai Sikek — Ready & Pre-Order | Meri Songket',
+   description:'Jelajahi koleksi songket asli Pandai Sikek di Meri Songket: karya Ready siap kirim dan Pre-Order ditenun khusus dengan DP bebas Anda tentukan.',path:'/koleksi'},
+  '#cerita':{title:'Cerita Meri — Rumah Tenun Pandai Sikek | Meri Songket',
+   description:'Cerita Meri Songket, rumah tenun di Nagari Pandai Sikek, Tanah Datar: tradisi menenun songket Minangkabau yang diwariskan antargenerasi.',path:'/cerita'},
+  '#penenun':{title:'Para Penenun Pandai Sikek | Meri Songket',
+   description:'Kenali para penenun songket di Nagari Pandai Sikek yang menjaga warisan motif Minangkabau tetap hidup, helai demi helai.',path:'/penenun'},
+  '#layanan':{title:'Layanan — Pengiriman, Perawatan & Pembayaran | Meri Songket',
+   description:'Layanan Meri Songket: pengiriman terlacak dengan nomor resi, perawatan kain songket, pembayaran Midtrans Virtual Account & QRIS, dan concierge WhatsApp.',path:'/layanan'}};
+ if(seoPages[path])updateSeo(seoPages[path]);
+ else if(!path.startsWith('#produk-'))updateSeo({...SEO_HOME,robots:'noindex,nofollow'});
  window.scrollTo(0,0);
  closeMega();closeMobile();
  if(path==='#koleksi'){

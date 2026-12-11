@@ -235,10 +235,12 @@ async function seedShipping(){
   const ins=prep('INSERT OR IGNORE INTO vouchers(code,type,value,min_spend,max_discount,usage_limit,per_user_limit,applies_to,description,is_example,active,created_at) VALUES(?,?,?,?,?,?,?,?,?,1,0,?)');
   const t=new Date().toISOString();
   await ins.run('CONTOH10','percent',10,1000000,300000,0,0,'all','CONTOH: diskon 10% maks Rp300.000, min. belanja Rp1.000.000',t);
-  await ins.run('SELAMATDATANG10','percent',10,1000000,300000,100,1,'all','CONTOH sambutan pelanggan baru: diskon 10% maks Rp300.000, min. Rp1.000.000, 1x per customer',t);
+  await ins.run('SELAMATDATANG10','percent',10,1000000,300000,100,1,'all','Sambutan pelanggan baru: diskon 10% maks Rp300.000, min. belanja Rp1.000.000, 1x per customer',t);
   await ins.run('GRATISONGKIR','free_shipping',0,2000000,50000,100,1,'all','CONTOH gratis ongkir maks Rp50.000, min. belanja Rp2.000.000, 1x per customer',t);
   await ins.run('PODPBEBAS','percent',5,3000000,500000,50,1,'po','CONTOH khusus Pre-Order: diskon 5% maks Rp500.000, min. PO Rp3.000.000, 1x per customer',t);
   await qRun("UPDATE vouchers SET is_example=1 WHERE code='CONTOH10'");
+  // Voucher sambutan pelanggan baru adalah promo sungguhan, bukan data contoh.
+  await qRun("UPDATE vouchers SET is_example=0 WHERE code='SELAMATDATANG10'");
   // Sesi flash sale CONTOH terjadwal + nonaktif: Pak tinggal mengaktifkan/mengubahnya.
   const prod=await qGet('SELECT * FROM products WHERE active=1 ORDER BY id LIMIT 1');
   if(prod){
@@ -401,6 +403,9 @@ async function seed(){
  if(!await setting('welcome_voucher_active'))await setSetting('welcome_voucher_active','0');
  if(!await setting('welcome_voucher_code'))await setSetting('welcome_voucher_code','SELAMATDATANG10');
  if(!await setting('welcome_voucher_days'))await setSetting('welcome_voucher_days','30');
+ // Migrasi keterangan voucher sambutan lama yang masih bertanda CONTOH (mis. database demo):
+ // hanya diubah bila teks lama masih mengandung kata CONTOH, keterangan hasil edit admin tidak disentuh.
+ await qRun("UPDATE vouchers SET description='Sambutan pelanggan baru: diskon 10% maks Rp300.000, min. belanja Rp1.000.000, 1x per customer',is_example=0 WHERE code='SELAMATDATANG10' AND description LIKE '%CONTOH%'");
  if((await qGet('SELECT COUNT(*) c FROM products')).c===0){
   const items=[
    ['Motif Pucuk Rebung','Koleksi Klasik','Songket Pandai Sikek bermotif pucuk rebung. DATA CONTOH — ganti harga, stok, dan foto dengan data asli.',2850000,'ready',3,0,'/img/motif-pucuk-rebung.png',3400000],
@@ -1452,6 +1457,147 @@ async function api(req,res,pathname,query){
    &&!/sqlite|database|constraint|syntax|enoent|eacces|postgres|relation|column|duplicate key/i.test(msg);
   return err(res,userFacing?400:500,userFacing?msg:'Terjadi kesalahan. Coba lagi nanti.')}
 }
+/* ---------- SEO bawaan: meta/canonical/JSON-LD, sitemap.xml, robots.txt ----------
+   SPA memakai hash (#koleksi, #produk-1); untuk mesin pencari disediakan URL
+   bersih yang setara (/koleksi, /produk/1) yang dilayani server dengan meta,
+   canonical, dan data terstruktur yang benar. URL absolut memakai
+   APP_BASE_URL bila terpasang, selain itu host permintaan. */
+const SEO_PAGES={
+ '/':{title:'Meri Songket — Songket Asli Pandai Sikek | Ready & Pre-Order DP Bebas',
+  description:'Meri Songket: songket asli tenun tangan Nagari Pandai Sikek, Sumatera Barat. Koleksi Ready siap kirim dan Pre-Order ditenun khusus dengan DP bebas, pembayaran Midtrans Virtual Account & QRIS.'},
+ '/koleksi':{title:'Koleksi Songket Pandai Sikek — Ready & Pre-Order | Meri Songket',
+  description:'Jelajahi koleksi songket asli Pandai Sikek di Meri Songket: karya Ready siap kirim dan Pre-Order ditenun khusus dengan DP bebas Anda tentukan.'},
+ '/cerita':{title:'Cerita Meri — Rumah Tenun Pandai Sikek | Meri Songket',
+  description:'Cerita Meri Songket, rumah tenun di Nagari Pandai Sikek, Tanah Datar: tradisi menenun songket Minangkabau yang diwariskan antargenerasi.'},
+ '/penenun':{title:'Para Penenun Pandai Sikek | Meri Songket',
+  description:'Kenali para penenun songket di Nagari Pandai Sikek yang menjaga warisan motif Minangkabau tetap hidup, helai demi helai.'},
+ '/layanan':{title:'Layanan — Pengiriman, Perawatan & Pembayaran | Meri Songket',
+  description:'Layanan Meri Songket: pengiriman terlacak dengan nomor resi, perawatan kain songket, pembayaran Midtrans Virtual Account & QRIS, dan concierge WhatsApp.'}};
+const escAttr=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const escXml=escAttr;
+function absUrl(base,p){
+ const s=String(p||'');
+ if(/^https?:\/\//i.test(s))return s;
+ return base+(s.startsWith('/')?s:'/'+s);
+}
+function orgGraph(base){
+ return[
+  {'@type':'Organization','@id':base+'/#organization',name:'Meri Songket',url:base+'/',logo:base+'/img/meri2.png',
+   description:'Rumah tenun songket asli Nagari Pandai Sikek, Tanah Datar, Sumatera Barat. Koleksi Ready dan Pre-Order dengan DP bebas.',
+   address:{'@type':'PostalAddress',streetAddress:'Kanang, Koto Tinggi, Nagari Pandai Sikek',addressLocality:'Tanah Datar',addressRegion:'Sumatera Barat',addressCountry:'ID'},
+   contactPoint:{'@type':'ContactPoint',telephone:'+62-823-8336-7739',contactType:'customer service',areaServed:'ID',availableLanguage:['id','en']}},
+  {'@type':'WebSite','@id':base+'/#website',name:'Meri Songket',url:base+'/',inLanguage:'id-ID',
+   publisher:{'@id':base+'/#organization'},
+   potentialAction:{'@type':'SearchAction',target:{'@type':'EntryPoint',urlTemplate:base+'/koleksi?q={search_term_string}'},'query-input':'required name=search_term_string'}}];
+}
+function productJsonLdNode(base,p){
+ const url=base+'/produk/'+p.id;
+ const node={'@type':'Product','@id':url+'#product',name:p.name,sku:'MERI-'+String(p.id).padStart(4,'0'),
+  category:p.category||undefined,description:String(p.description||'').trim()||undefined,
+  image:p.image?absUrl(base,p.image):undefined,url,
+  brand:{'@type':'Brand',name:'Meri Songket'},
+  offers:{'@type':'Offer',url,priceCurrency:'IDR',price:Number(p.effective_price??p.price),
+   availability:Number(p.stock)>0?(p.type==='po'?'https://schema.org/PreOrder':'https://schema.org/InStock'):'https://schema.org/OutOfStock',
+   seller:{'@id':base+'/#organization'}}};
+ // Rating hanya dari ulasan nyata customer (pesanan selesai, tidak disembunyikan).
+ if(Number(p.rating_count)>0&&p.rating_avg!=null)
+  node.aggregateRating={'@type':'AggregateRating',ratingValue:Number(p.rating_avg),reviewCount:Number(p.rating_count),bestRating:5,worstRating:1};
+ return node;
+}
+function productSeoText(p){
+ const price='Rp'+Number(p.effective_price??p.price).toLocaleString('id-ID');
+ const status=p.type==='po'
+  ?(Number(p.stock)>0?'Pre-Order ditenun khusus ±'+p.po_days+' hari, DP bebas Anda tentukan':'Pre-Order, kuota saat ini penuh')
+  :(Number(p.stock)>0?'Ready siap kirim':'Stok saat ini habis');
+ return{title:p.name+' — Songket Pandai Sikek | Meri Songket',
+  description:(p.name+' ('+p.category+'), songket asli tenun tangan Nagari Pandai Sikek. '+status+'. Harga '+price+', pembayaran Midtrans Virtual Account & QRIS.').slice(0,300)};
+}
+function injectSeo(html,{base,title,description,canonicalPath,image,type='website',robots='index,follow',extraNodes=[],extraMeta=''}){
+ const canonical=base+canonicalPath,img=absUrl(base,image||'/img/foto1.png');
+ const setMeta=(attr,val,content)=>{
+  const re=new RegExp('(<meta[^>]+'+attr+'="'+val.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'"[^>]*content=")[^"]*(")');
+  html=re.test(html)?html.replace(re,'$1'+escAttr(content)+'$2')
+   :html.replace('</head>','<meta '+attr+'="'+val+'" content="'+escAttr(content)+'">\n</head>');
+ };
+ html=html.replace(/<title>[\s\S]*?<\/title>/,'<title>'+escAttr(title)+'</title>');
+ setMeta('name','description',description);
+ setMeta('name','robots',robots);
+ setMeta('property','og:type',type);
+ setMeta('property','og:title',title);
+ setMeta('property','og:description',description);
+ setMeta('property','og:url',canonical);
+ setMeta('property','og:image',img);
+ setMeta('name','twitter:title',title);
+ setMeta('name','twitter:description',description);
+ setMeta('name','twitter:image',img);
+ html=/<link rel="canonical"[^>]*>/.test(html)
+  ?html.replace(/<link rel="canonical"[^>]*>/,'<link rel="canonical" href="'+escAttr(canonical)+'">')
+  :html.replace('</head>','<link rel="canonical" href="'+escAttr(canonical)+'">\n</head>');
+ const graph={'@context':'https://schema.org','@graph':[...orgGraph(base),...extraNodes]};
+ const ld='<script type="application/ld+json" id="seo-jsonld">\n'
+  +JSON.stringify(graph).replace(/</g,'\\u003c')+'\n</script>';
+ html=/<script type="application\/ld\+json" id="seo-jsonld">[\s\S]*?<\/script>/.test(html)
+  ?html.replace(/<script type="application\/ld\+json" id="seo-jsonld">[\s\S]*?<\/script>/,ld)
+  :html.replace('</head>',ld+'\n</head>');
+ if(extraMeta)html=html.replace('</head>',extraMeta+'\n</head>');
+ return html;
+}
+async function serveSeoPage(req,res,pathname){
+ const base=appBaseUrl(req);
+ let status=200,seo;
+ const pm=/^\/produk\/(\d+)$/.exec(pathname);
+ if(pm){
+  const row=await qGet('SELECT * FROM products WHERE id=? AND active=1',pm[1]);
+  if(row){
+   const p=await decorateProduct(row),t=productSeoText(p);
+   seo={base,...t,canonicalPath:'/produk/'+p.id,image:p.image,type:'product',
+    extraNodes:[productJsonLdNode(base,p)],
+    extraMeta:'<meta property="product:price:amount" content="'+Number(p.effective_price??p.price)+'">'
+     +'<meta property="product:price:currency" content="IDR">'};
+  }else{
+   status=404;
+   seo={base,title:'Produk Tidak Ditemukan | Meri Songket',
+    description:'Produk yang Anda cari tidak tersedia di Meri Songket. Jelajahi koleksi songket asli Pandai Sikek lainnya.',
+    canonicalPath:pathname,robots:'noindex,follow'};
+  }
+ }else{
+  const page=SEO_PAGES[pathname]||SEO_PAGES['/'];
+  seo={base,...page,canonicalPath:pathname==='/index.html'?'/':pathname};
+ }
+ fs.readFile(path.join(PUBLIC,'index.html'),(e,data)=>{
+  if(e)return err(res,404,'Tidak ditemukan');
+  const body=injectSeo(data.toString('utf8'),seo);
+  const headers={'Content-Type':MIME['.html'],'Cache-Control':'no-cache',...SECURITY_HEADERS};
+  if(isHttps(req))headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
+  res.writeHead(status,headers);res.end(body)});
+}
+async function serveSitemap(req,res){
+ const base=appBaseUrl(req);
+ const products=await qAll('SELECT id,created_at FROM products WHERE active=1 ORDER BY id');
+ const urls=[
+  {loc:base+'/',priority:'1.0',changefreq:'weekly'},
+  {loc:base+'/koleksi',priority:'0.9',changefreq:'weekly'},
+  {loc:base+'/cerita',priority:'0.6',changefreq:'monthly'},
+  {loc:base+'/penenun',priority:'0.6',changefreq:'monthly'},
+  {loc:base+'/layanan',priority:'0.6',changefreq:'monthly'},
+  ...products.map(p=>({loc:base+'/produk/'+p.id,priority:'0.8',changefreq:'weekly',
+   lastmod:/^\d{4}-\d{2}-\d{2}/.test(String(p.created_at||''))?String(p.created_at).slice(0,10):null}))];
+ const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+  +urls.map(u=>'  <url><loc>'+escXml(u.loc)+'</loc>'
+   +(u.lastmod?'<lastmod>'+u.lastmod+'</lastmod>':'')
+   +'<changefreq>'+u.changefreq+'</changefreq><priority>'+u.priority+'</priority></url>').join('\n')
+  +'\n</urlset>\n';
+ const headers={'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=600',...SECURITY_HEADERS};
+ if(isHttps(req))headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
+ res.writeHead(200,headers);res.end(xml);
+}
+function serveRobots(req,res){
+ const base=appBaseUrl(req);
+ const body='User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/private/\n\nSitemap: '+base+'/sitemap.xml\n';
+ const headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600',...SECURITY_HEADERS};
+ if(isHttps(req))headers['Strict-Transport-Security']='max-age=31536000; includeSubDomains';
+ res.writeHead(200,headers);res.end(body);
+}
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.ico':'image/x-icon'};
 function serveStatic(req,res,pathname){
  if(pathname.startsWith('/uploads/private/')||/^\/uploads\/(bukti|bukti-kirim)-/.test(pathname))return err(res,404,'Tidak ditemukan');
@@ -1474,7 +1620,12 @@ function handler(req,res){const u=new URL(req.url,'http://localhost');
  const forwarded=u.searchParams.get('__meri_path');
  const pathname=decodeURIComponent(forwarded||u.pathname);
  u.searchParams.delete('__meri_path');
- if(pathname.startsWith('/api/'))initReady.then(()=>api(req,res,pathname,u.searchParams)).catch(()=>err(res,500,'Database belum siap. Coba lagi nanti.'));else serveStatic(req,res,pathname)}
+ if(pathname.startsWith('/api/'))initReady.then(()=>api(req,res,pathname,u.searchParams)).catch(()=>err(res,500,'Database belum siap. Coba lagi nanti.'));
+ else if(pathname==='/robots.txt')serveRobots(req,res);
+ else if(pathname==='/sitemap.xml')initReady.then(()=>serveSitemap(req,res)).catch(()=>err(res,500,'Sitemap belum siap. Coba lagi nanti.'));
+ else if(SEO_PAGES[pathname]||pathname==='/index.html'||/^\/produk\/\d+$/.test(pathname))
+  initReady.then(()=>serveSeoPage(req,res,pathname)).catch(()=>serveStatic(req,res,pathname));
+ else serveStatic(req,res,pathname)}
 const server=http.createServer(handler);
 const PORT=Number(process.env.PORT||3000);
 if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Meri Songket Marketplace berjalan di http://127.0.0.1:'+PORT));
