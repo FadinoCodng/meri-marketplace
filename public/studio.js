@@ -19,11 +19,11 @@ const ST_TYPES=[
   descEn:'Motifs scattered over the body base colour, lighter and airier.'}];
 const ST_TYPE_LABEL=k=>{const t=ST_TYPES.find(x=>x.key===k);return t?ST_T(t.id,t.en):k};
 const ST_ZONES=[
- {key:'tumpal_atas',id:'Tumpal/Pucuk Atas',en:'Top Tumpal/Pucuk',purpose:'tumpal',x:52,y:0,w:536,h:170},
- {key:'tumpal_bawah',id:'Tumpal/Pucuk Bawah',en:'Bottom Tumpal/Pucuk',purpose:'tumpal',x:52,y:750,w:536,h:170},
- {key:'tepi_kiri',id:'Tepi Kiri',en:'Left Border',purpose:'tepi',x:0,y:0,w:52,h:920},
- {key:'tepi_kanan',id:'Tepi Kanan',en:'Right Border',purpose:'tepi',x:588,y:0,w:52,h:920},
- {key:'badan',id:'Badan Kain',en:'Cloth Body',purpose:null,x:52,y:170,w:536,h:580}];
+ {key:'tumpal_atas',id:'Tumpal/Pucuk Atas',en:'Top Tumpal/Pucuk',purpose:'tumpal',x:72,y:0,w:496,h:170},
+ {key:'tumpal_bawah',id:'Tumpal/Pucuk Bawah',en:'Bottom Tumpal/Pucuk',purpose:'tumpal',x:72,y:750,w:496,h:170},
+ {key:'tepi_kiri',id:'Tepi Kiri',en:'Left Border',purpose:'tepi',x:0,y:0,w:72,h:920},
+ {key:'tepi_kanan',id:'Tepi Kanan',en:'Right Border',purpose:'tepi',x:568,y:0,w:72,h:920},
+ {key:'badan',id:'Badan Kain',en:'Cloth Body',purpose:null,x:72,y:170,w:496,h:580}];
 const ST_ZONE_LABEL=k=>{const z=ST_ZONES.find(x=>x.key===k);return z?ST_T(z.id,z.en):k};
 const ST_PURPOSES=[
  {key:'tumpal',id:'Motif Tumpal/Pucuk',en:'Tumpal/Pucuk Motif'},
@@ -132,16 +132,17 @@ function stPatternInner(key,color,metal){
   return s;}
  case 'tumpal-pucuk-bunga':return `<rect width="56" height="56" fill="${m}"/>
   <rect width="56" height="56" fill="#000" opacity=".14"/>
-  <path d="M4 4 L28 52 L52 4 Z" fill="${c}" stroke="${m}" stroke-width="2.4"/>
-  <path d="M12 8 L28 42 L44 8" fill="none" stroke="${m}" stroke-width="1.6" stroke-dasharray="0.1 4" stroke-linecap="round"/>`
-  +stFlower(28,17,8.5,m,c)+stFlower(28,32,5.6,m,c)+`<circle cx="28" cy="44" r="2" fill="${m}"/>`;
+  <path d="M0 56 L28 0 M0 0 L28 56 M28 56 L56 0 M28 0 L56 56" stroke="${c}" stroke-opacity=".3" stroke-width="1.4" fill="none"/>`
+  +stTumpalDiamond(28,28,16,25,c,m);
  case 'tepi-balapak':{
-  let s=`<rect x="12" width="32" height="56" fill="${m}"/><rect x="12" width="32" height="56" fill="#000" opacity=".14"/>
-   <path d="M15 0 V56 M41 0 V56" stroke="${c}" stroke-width="2.6"/>
-   <path d="M19 0 V56 M37 0 V56" stroke="${c}" stroke-width="1.2" opacity=".7"/>`;
-  for(let y=6;y<56;y+=11)s+=`<circle cx="22.5" cy="${y}" r="1.5" fill="${c}"/><circle cx="33.5" cy="${y}" r="1.5" fill="${c}"/>`;
-  s+=`<path d="M28 4 L37 16 L28 28 L19 16 Z" fill="none" stroke="${c}" stroke-width="3"/>`
-   +stFlower(28,16,5,m,c)+stFlower(28,42,7.5,c,m);
+  let s=`<rect x="6" width="44" height="56" fill="${m}"/><rect x="6" width="44" height="56" fill="#000" opacity=".14"/>
+   <rect x="6" width="7" height="56" fill="${c}" opacity=".45"/>
+   <path d="M15 0 V56 M17.5 0 V56 M31 0 V56 M33.5 0 V56 M41 0 V56 M43.5 0 V56" stroke="${c}" stroke-width="1.4"/>`;
+  s+=`<path d="M24 4 L30 15 L24 26 L18 15 Z M24 30 L30 41 L24 52 L18 41 Z" fill="none" stroke="${c}" stroke-width="2.2"/>`
+   +stPixelDiamond(24,15,2.6,c)+stPixelDiamond(24,41,2.6,c);
+  let zig='';for(let y=0,i=0;y<=56;y+=8,i++)zig+=`${i?'L':'M'}${37+(i%2?2.4:-2.4)} ${y} `;
+  s+=`<path d="${zig}" fill="none" stroke="${c}" stroke-width="1.8"/>`
+   +stSteppedDiamond(46.5,15,3.4,11,c,1.8)+stSteppedDiamond(46.5,41,3.4,11,c,1.8);
   return s;}
  case 'rangkiang':return `<path d="M4 24 C14 10 22 16 28 8 C34 16 42 10 52 24 C42 19 36 22 28 19 C20 22 14 19 4 24 Z" fill="${c}"/>
   <path d="M13 27 H43 L39 46 H17 Z" fill="none" stroke="${c}" stroke-width="3"/>
@@ -272,45 +273,143 @@ function stBalapakBody(z,sel,metal,base,defs,pid){
  }
  return s;
 }
+
+/* ---------- tumpal/pucuk meniru foto dekat motif asli Pak ----------
+   Belah ketupat marun memanjang (di ujung kain tampil vertikal, ujung
+   runcing ke badan dan ke tepi kain), di tengahnya bunga/bintang makau
+   berujung runcing dengan titik pendamping, menuju kedua ujung ada
+   ornamen bertingkat simetris (piksel tenun bertumpuk mengecil) yang
+   diakhiri belah ketupat kecil berlubang dekat ujung. Bidang makau di
+   antaranya bertekstur tenun dengan garis diagonal mengikuti sisi
+   belah ketupat. */
+function stStarFlower(cx,cy,r,petal,center){
+ let s='';
+ for(let i=0;i<8;i++){
+  const len=r*(i%2?.76:1),w=r*.21;
+  s+=`<path d="M${cx} ${(cy-len).toFixed(1)} L${(cx+w).toFixed(1)} ${(cy-len*.36).toFixed(1)} L${(cx+w*.42).toFixed(1)} ${(cy-len*.14).toFixed(1)} L${(cx-w*.42).toFixed(1)} ${(cy-len*.14).toFixed(1)} L${(cx-w).toFixed(1)} ${(cy-len*.36).toFixed(1)} Z" fill="${petal}" transform="rotate(${i*45} ${cx} ${cy})"/>`;
+  const a=(i*45+22.5)*Math.PI/180;
+  s+=`<circle cx="${(cx+Math.sin(a)*r*1.22).toFixed(1)}" cy="${(cy-Math.cos(a)*r*1.22).toFixed(1)}" r="${Math.max(.8,r*.1).toFixed(1)}" fill="${petal}"/>`;
+ }
+ return s+`<path d="M${cx} ${(cy-r*.34).toFixed(1)} L${(cx+r*.24).toFixed(1)} ${cy} L${cx} ${(cy+r*.34).toFixed(1)} L${(cx-r*.24).toFixed(1)} ${cy} Z" fill="${center}"/>`
+  +`<circle cx="${cx}" cy="${cy}" r="${Math.max(.7,r*.09).toFixed(1)}" fill="${petal}"/>`;
+}
+function stPixelDiamond(cx,cy,r,fill){
+ return `<path d="M${cx.toFixed(1)} ${(cy-r).toFixed(1)} L${(cx+r*.78).toFixed(1)} ${cy.toFixed(1)} L${cx.toFixed(1)} ${(cy+r).toFixed(1)} L${(cx-r*.78).toFixed(1)} ${cy.toFixed(1)} Z" fill="${fill}"/>`;
+}
+/* Ornamen bertingkat dari bunga tengah menuju ujung belah ketupat:
+   piksel tenun bertumpuk melebar lalu mengecil, diakhiri belah ketupat
+   kecil berlubang dan titik dekat ujung, seperti foto dekat Pak. */
+function stTieredOrnament(cx,cy,dir,hh,metal){
+ const u=hh/79;let s='';
+ const rows=[[23,0],[28,1],[33,1],[38,2],[43,1],[48,1],[53,0]];
+ for(const[d,half]of rows)
+  for(let k=-half;k<=half;k++)
+   s+=stPixelDiamond(cx+k*4.9*u,cy+dir*d*u,2.9*u,metal);
+ const hy=cy+dir*64*u;
+ s+=`<path d="M${cx} ${(hy-7.5*u).toFixed(1)} L${(cx+4.6*u).toFixed(1)} ${hy.toFixed(1)} L${cx} ${(hy+7.5*u).toFixed(1)} L${(cx-4.6*u).toFixed(1)} ${hy.toFixed(1)} Z" fill="none" stroke="${metal}" stroke-width="${Math.max(.8,2*u).toFixed(1)}"/>`
+  +`<circle cx="${cx}" cy="${(cy+dir*74*u).toFixed(1)}" r="${Math.max(.6,1.7*u).toFixed(1)}" fill="${metal}"/>`;
+ return s;
+}
+function stTumpalDiamond(cx,cy,hw,hh,color,metal){
+ const u=hh/79;
+ const dia=(a,b)=>`M${cx.toFixed(1)} ${(cy-b).toFixed(1)} L${(cx+a).toFixed(1)} ${cy.toFixed(1)} L${cx.toFixed(1)} ${(cy+b).toFixed(1)} L${(cx-a).toFixed(1)} ${cy.toFixed(1)} Z`;
+ let s=`<path d="${dia(hw,hh)}" fill="${color}" stroke="${metal}" stroke-width="${Math.max(1,3*u).toFixed(1)}"/>`
+  +`<path d="${dia(hw-4.5*u,hh-8*u)}" fill="none" stroke="${metal}" stroke-width="${Math.max(.7,1.9*u).toFixed(1)}" stroke-dasharray="0.1 ${(5*u).toFixed(1)}" stroke-linecap="round"/>`;
+ s+=stStarFlower(cx,cy,16.5*u,metal,color);
+ s+=stTieredOrnament(cx,cy,-1,hh,metal)+stTieredOrnament(cx,cy,1,hh,metal);
+ for(const sx of[-1,1]){
+  s+=`<circle cx="${(cx+sx*24*u).toFixed(1)}" cy="${cy}" r="${Math.max(.6,2*u).toFixed(1)}" fill="${metal}"/>`
+   +`<circle cx="${(cx+sx*18*u).toFixed(1)}" cy="${(cy-14*u).toFixed(1)}" r="${Math.max(.5,1.6*u).toFixed(1)}" fill="${metal}"/>`
+   +`<circle cx="${(cx+sx*18*u).toFixed(1)}" cy="${(cy+14*u).toFixed(1)}" r="${Math.max(.5,1.6*u).toFixed(1)}" fill="${metal}"/>`;
+ }
+ return s;
+}
 function stTumpalBunga(z,sel,metal,base,defs,pid,top){
  defs.push(stLatticePatternDef(pid+'-lat',base,sel.color),
+  `<pattern id="${pid}-diag" width="16" height="34" patternUnits="userSpaceOnUse">
+   <path d="M0 34 L16 0 M0 0 L16 34" stroke="${base}" stroke-opacity=".2" stroke-width="1.5" fill="none"/>
+   <circle cx="8" cy="17" r="1.3" fill="${sel.color}" fill-opacity=".5"/></pattern>`,
   `<clipPath id="${pid}-clip"><rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}"/></clipPath>`);
- const baseY=top?z.y:z.y+z.h,apexY=top?z.y+z.h-14:z.y+14,dir=top?1:-1;
- let s=stGoldGround(z.x,z.y,z.w,z.h,metal,base,pid+'-lat')+`<g clip-path="url(#${pid}-clip)">`;
- const centers=[];for(let i=0;i<7;i++)centers.push(z.x+22+i*82);
- for(const cx of centers){
-  const hw=44;
-  s+=`<path d="M${cx-hw} ${baseY} L${cx} ${apexY} L${cx+hw} ${baseY} Z" fill="${sel.color}" stroke="${metal}" stroke-width="3"/>`;
-  const ix=hw*.68,iy=baseY+dir*(Math.abs(apexY-baseY)*.16);
-  s+=`<path d="M${(cx-ix).toFixed(1)} ${iy.toFixed(1)} L${cx} ${(apexY-dir*26).toFixed(1)} L${(cx+ix).toFixed(1)} ${iy.toFixed(1)}"
-    fill="none" stroke="${metal}" stroke-width="2" stroke-dasharray="0.1 5.5" stroke-linecap="round"/>`;
-  const sprig=[[.20,15],[.46,12.5],[.70,9],[.88,5.5]];
-  for(const[f,r]of sprig)
-   s+=stFlower(cx,baseY+dir*Math.abs(apexY-baseY)*f,r,metal,sel.color);
-  s+=`<circle cx="${cx-24}" cy="${(baseY+dir*30).toFixed(1)}" r="2.4" fill="${metal}"/>
-   <circle cx="${cx+24}" cy="${(baseY+dir*30).toFixed(1)}" r="2.4" fill="${metal}"/>`;
- }
- s+=`</g><rect x="${z.x}" y="${top?z.y:z.y+z.h-10}" width="${z.w}" height="10" fill="${sel.color}"/>
-  <rect x="${z.x}" y="${top?z.y+12:z.y+z.h-15}" width="${z.w}" height="3" fill="${metal}"/>`;
+ let s=stGoldGround(z.x,z.y,z.w,z.h,metal,base,pid+'-lat')
+  +`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid}-diag)"/>`
+  +`<g clip-path="url(#${pid}-clip)">`;
+ /* Deretan belah ketupat memanjang seperti foto: 6 utuh dan sepasang
+    separuh di kedua sisi, saling berdekatan di titik sampingnya. */
+ const spacing=z.w/7,cy=z.y+z.h/2,hh=z.h/2-7,hw=spacing/2-2.5;
+ for(let i=0;i<=7;i++)
+  s+=stTumpalDiamond(z.x+spacing*i,cy,hw,hh,sel.color,metal);
+ s+=`</g>`;
+ /* Strip marun polos sempit di tepi ujung kain + garis makau. */
+ const oy=top?z.y:z.y+z.h-8;
+ s+=`<rect x="${z.x}" y="${oy}" width="${z.w}" height="8" fill="${sel.color}"/>
+  <rect x="${z.x}" y="${top?z.y+9:z.y+z.h-12}" width="${z.w}" height="3" fill="${metal}"/>`;
  return s;
+}
+/* Tepi full meniru foto dekat Pak: lajur tersusun kolom vertikal yang
+   dipisahkan garis marun tipis berpasangan — dari luar ke dalam: kolom
+   makau rapat bertekstur, kolom belah ketupat/kisi marun samar di atas
+   makau, kolom zigzag marun kecil, dan kolom motif geometris bertingkat
+   seperti tangga/gerigi marun di atas makau. Kiri-kanan saling bercermin. */
+function stSteppedDiamond(cx,cy,rx,ry,stroke,w){
+ const steps=4;let pts=[`${cx} ${cy-ry}`];
+ for(let i=1;i<=steps;i++){
+  const y=cy-ry+ry*i/steps,x=cx+rx*i/steps;
+  pts.push(`${x.toFixed(1)} ${(y-ry/steps).toFixed(1)}`,`${x.toFixed(1)} ${y.toFixed(1)}`);
+ }
+ for(let i=steps-1;i>=0;i--){
+  const y=cy+ry-ry*i/steps,x=cx+rx*i/steps;
+  pts.push(`${x.toFixed(1)} ${(y-ry/steps).toFixed(1)}`,`${x.toFixed(1)} ${y.toFixed(1)}`);
+ }
+ for(let i=1;i<=steps;i++){
+  const y=cy+ry-ry*i/steps,x=cx-rx*i/steps;
+  pts.push(`${x.toFixed(1)} ${(y+ry/steps).toFixed(1)}`,`${x.toFixed(1)} ${y.toFixed(1)}`);
+ }
+ for(let i=steps-1;i>=1;i--){
+  const y=cy-ry+ry*i/steps,x=cx-rx*i/steps;
+  pts.push(`${x.toFixed(1)} ${(y+ry/steps).toFixed(1)}`,`${x.toFixed(1)} ${y.toFixed(1)}`);
+ }
+ return `<path d="M${pts.join(' L')} Z" fill="none" stroke="${stroke}" stroke-width="${w}"/>`;
 }
 function stTepiBalapak(z,sel,metal,base,defs,pid){
  defs.push(stLatticePatternDef(pid+'-lat',base,sel.color));
- const cx=z.x+z.w/2;
+ const left=z.x<320,sc=z.w/52,X=u=>left?z.x+u*sc:z.x+z.w-u*sc;
+ const col=(u1,u2,fill,op)=>`<rect x="${Math.min(X(u1),X(u2)).toFixed(1)}" y="${z.y}" width="${(Math.abs(u2-u1)*sc).toFixed(1)}" height="${z.h}" fill="${fill}"${op?` opacity="${op}"`:''}/>`;
+ const vline=(u,stroke,w,op)=>`<path d="M${X(u).toFixed(1)} ${z.y} V${z.y+z.h}" stroke="${stroke}" stroke-width="${w}"${op?` opacity="${op}"`:''}/>`;
  let s=stGoldGround(z.x,z.y,z.w,z.h,metal,base,pid+'-lat');
- s+=`<path d="M${z.x+3} ${z.y} V${z.y+z.h} M${z.x+z.w-3} ${z.y} V${z.y+z.h}" stroke="${sel.color}" stroke-width="3"/>
-  <path d="M${z.x+8} ${z.y} V${z.y+z.h} M${z.x+z.w-8} ${z.y} V${z.y+z.h}" stroke="${base}" stroke-opacity=".65" stroke-width="1.6"/>
-  <path d="M${z.x+12} ${z.y} V${z.y+z.h} M${z.x+z.w-12} ${z.y} V${z.y+z.h}" stroke="${sel.color}" stroke-width="1.4" opacity=".8"/>`;
- for(let y=z.y+12;y<z.y+z.h;y+=23)
-  s+=`<circle cx="${z.x+16.5}" cy="${y}" r="1.8" fill="${sel.color}"/><circle cx="${z.x+z.w-16.5}" cy="${y}" r="1.8" fill="${sel.color}"/>`;
- const n=20,step=z.h/n;
- for(let i=0;i<n;i++){
-  const cy=z.y+step*(i+.5);
-  if(i%2===0)
-   s+=`<path d="M${cx} ${(cy-17).toFixed(1)} L${cx+11} ${cy.toFixed(1)} L${cx} ${(cy+17).toFixed(1)} L${cx-11} ${cy.toFixed(1)} Z"
-     fill="none" stroke="${sel.color}" stroke-width="4.4"/>`+stFlower(cx,cy,7.5,metal,sel.color);
-  else s+=stFlower(cx,cy,9.5,sel.color,metal);
+ /* Kolom terluar: makau rapat bertekstur, lebih gelap. */
+ s+=col(0,7,base,.42);
+ for(let y=z.y+4;y<z.y+z.h;y+=7)
+  s+=`<circle cx="${X(3.5).toFixed(1)}" cy="${y}" r="1.25" fill="${metal}"/>`;
+ /* Kolom belah ketupat/kisi marun samar di atas makau. */
+ for(let cy=z.y+17;cy<z.y+z.h;cy+=34){
+  const cx=X(18);
+  s+=`<path d="M${cx.toFixed(1)} ${cy-13} L${(cx+6.5).toFixed(1)} ${cy} L${cx.toFixed(1)} ${cy+13} L${(cx-6.5).toFixed(1)} ${cy} Z" fill="none" stroke="${sel.color}" stroke-width="2.3" opacity=".82"/>`
+   +`<path d="M${cx.toFixed(1)} ${cy-7} L${(cx+3.6).toFixed(1)} ${cy} L${cx.toFixed(1)} ${cy+7} L${(cx-3.6).toFixed(1)} ${cy} Z" fill="none" stroke="${sel.color}" stroke-width="1.4" opacity=".7"/>`
+   +`<circle cx="${cx.toFixed(1)}" cy="${cy}" r="1.7" fill="${sel.color}"/>`;
+  if(cy+17<z.y+z.h)
+   s+=stPixelDiamond(cx,cy+17,3,sel.color);
  }
+ /* Kolom zigzag marun kecil. */
+ let zig='',zig2='';
+ for(let y=z.y,i=0;y<=z.y+z.h;y+=11,i++){
+  zig+=`${i?'L':'M'}${X(33+(i%2?3:-3)).toFixed(1)} ${y} `;
+  zig2+=`${i?'L':'M'}${X(33+(i%2?-3:3)).toFixed(1)} ${y} `;
+ }
+ s+=`<path d="${zig}" fill="none" stroke="${sel.color}" stroke-width="2.1"/>`
+  +`<path d="${zig2}" fill="none" stroke="${sel.color}" stroke-width="1.2" opacity=".55"/>`;
+ /* Kolom motif geometris bertingkat seperti tangga/gerigi. */
+ for(let cy=z.y+23;cy<z.y+z.h;cy+=46){
+  const cx=X(44.5);
+  s+=stSteppedDiamond(cx,cy,6.8,20,sel.color,2.4)
+   +stSteppedDiamond(cx,cy,3.8,12,sel.color,1.5)
+   +stPixelDiamond(cx,cy,2.8,sel.color);
+  if(cy+23<z.y+z.h)
+   s+=`<path d="M${(cx-5).toFixed(1)} ${cy+23} H${(cx+5).toFixed(1)}" stroke="${sel.color}" stroke-width="2.2"/>`;
+ }
+ /* Garis marun tipis berpasangan memisahkan kolom-kolom. */
+ for(const u of[7,10,26,29,37,40])
+  s+=vline(u,sel.color,u%3===1?1.7:1.1);
+ s+=vline(1.2,base,2.4,.8)+vline(50.8,sel.color,1.8);
  return s;
 }
 function designClothSVG(design,opts={}){

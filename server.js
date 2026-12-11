@@ -531,7 +531,7 @@ const STUDIO_SEED_MOTIFS=[
 function studioSeedTemplates(ids){
  const z=(motif,color)=>({motif_id:ids[motif],color});
  return[
-  ['Balapak Marun Gold','Meniru motif balapak penuh pada foto songket asli Pak: dasar marun, makau gold rapat, tumpal pucuk segitiga berisi bunga di dua ujung, lajur tepi bergaris, badan pita motif berulang.',
+  ['Balapak Marun Gold','Meniru motif balapak penuh pada foto songket asli Pak: dasar marun, makau gold rapat, tumpal belah ketupat memanjang berisi bunga bintang dan ornamen bertingkat di dua ujung, lajur tepi berkolom motif, badan pita motif berulang.',
    {type:'balapak',base_color:'#4a0f14',makau:'gold',zones:{
     tumpal_atas:z('Tumpal Pucuk Bunga','#7a1f1f'),tumpal_bawah:z('Tumpal Pucuk Bunga','#7a1f1f'),
     tepi_kiri:z('Tepi Balapak','#7a1f1f'),tepi_kanan:z('Tepi Balapak','#7a1f1f'),
