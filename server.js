@@ -402,17 +402,32 @@ async function setting(k,def=''){const r=await qGet('SELECT value FROM settings 
 async function setSetting(k,v){await qRun('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',k,String(v))}
 
 /* ---------- Studio Motif Meri ----------
-   Kain songket kosong 7 zona; customer memilih motif per zona, warna dasar,
-   warna motif, dan benang makau (silver/gold/tembaga). Motif contoh digambar
-   prosedural di frontend dari pattern_key; Pak menggantinya lewat dashboard
-   admin (nama, pola, kerumitan, tambahan harga/hari, zona diizinkan) atau
-   nanti pola dari foto motif asli. Harga & estimasi SELALU dihitung server. */
+   Struktur mengikuti songket asli Pak: customer menentukan jenis kain dulu —
+   (a) Balapak Penuh (motif full memenuhi badan) atau (b) Motif Tabur —
+   keduanya tidak bisa digabungkan. Zona: Tumpal/Pucuk Atas, Tumpal/Pucuk
+   Bawah, Tepi Kiri, Tepi Kanan, dan Badan Kain (isi badan mengikuti jenis).
+   Motif punya peruntukan: tumpal, tepi, badan_balapak, badan_tabur
+   (disimpan di zones_json). Desain lama 7 zona tetap bisa dibuka/dirender;
+   saat divalidasi ulang desain lama dikonversi ke struktur baru.
+   Harga & estimasi SELALU dihitung server. */
+const STUDIO_TYPES=[
+ {key:'balapak',label:'Songket Balapak Penuh'},
+ {key:'tabur',label:'Songket Motif Tabur'}];
+const STUDIO_TYPE_KEYS=STUDIO_TYPES.map(t=>t.key);
 const STUDIO_ZONES=[
- {key:'kepala',label:'Kepala Kain'},{key:'badan',label:'Badan Kain'},
- {key:'tabur',label:'Motif Tabur'},{key:'tepi_atas',label:'Tepi Atas'},
- {key:'tepi_bawah',label:'Tepi Bawah'},{key:'pinggir_kiri',label:'Pinggir Kiri'},
- {key:'pinggir_kanan',label:'Pinggir Kanan'}];
+ {key:'tumpal_atas',label:'Tumpal/Pucuk Atas',purpose:'tumpal'},
+ {key:'tumpal_bawah',label:'Tumpal/Pucuk Bawah',purpose:'tumpal'},
+ {key:'tepi_kiri',label:'Tepi Kiri',purpose:'tepi'},
+ {key:'tepi_kanan',label:'Tepi Kanan',purpose:'tepi'},
+ {key:'badan',label:'Badan Kain',purpose:null}];
 const STUDIO_ZONE_KEYS=STUDIO_ZONES.map(z=>z.key);
+const STUDIO_PURPOSES=[
+ {key:'tumpal',label:'Motif Tumpal/Pucuk'},
+ {key:'tepi',label:'Motif Tepi'},
+ {key:'badan_balapak',label:'Motif Badan Balapak Penuh'},
+ {key:'badan_tabur',label:'Motif Badan Tabur'}];
+const STUDIO_PURPOSE_KEYS=STUDIO_PURPOSES.map(x=>x.key);
+const STUDIO_LEGACY_ZONE_KEYS=['kepala','tabur','tepi_atas','tepi_bawah','pinggir_kiri','pinggir_kanan'];
 const STUDIO_PATTERNS=['pucuk-rebung','tanjak-lawang','bungo-tanjung','kaluak-paku','saik-galamai','bintang','itiak-pulang-patang','rangkiang'];
 const STUDIO_MAKAU=['silver','gold','tembaga'];
 const STUDIO_COMPLEXITY=['ringan','sedang','rumit','sangat_rumit'];
@@ -424,16 +439,38 @@ async function studioPricing(){
    gold:Number(await setting('studio_makau_gold','450000')),
    tembaga:Number(await setting('studio_makau_tembaga','350000'))}};
 }
-function motifPublic(m){let zones=[];try{zones=JSON.parse(m.zones_json||'[]')}catch{}
+function motifPurposes(m){let z=[];try{z=JSON.parse(m.zones_json||'[]')}catch{}
+ // Nilai lama (zona 7 versi sebelumnya) dipetakan ke peruntukan baru.
+ const map={kepala:'tumpal',tepi_atas:'tepi',tepi_bawah:'tepi',pinggir_kiri:'tepi',
+  pinggir_kanan:'tepi',badan:'badan_balapak',tabur:'badan_tabur'};
+ return[...new Set(z.map(x=>STUDIO_PURPOSE_KEYS.includes(x)?x:map[x]).filter(Boolean))]}
+function motifPublic(m){const purposes=motifPurposes(m);
  return{id:m.id,name:m.name,pattern_key:m.pattern_key,complexity:m.complexity,
-  price_add:m.price_add,days_add:m.days_add,zones,active:!!m.active,
+  price_add:m.price_add,days_add:m.days_add,zones:purposes,purposes,active:!!m.active,
   is_example:!!m.is_example,sort:m.sort}}
 const validHexColor=v=>/^#[0-9a-fA-F]{6}$/.test(String(v||''));
-/* Validasi + normalisasi desain; mengembalikan snapshot lengkap (nama motif,
-   pola, warna, makau) beserta harga & estimasi hasil hitungan server.
-   requireComplete=true untuk PO: ketujuh zona wajib terisi. */
+function isLegacyDesign(d){const z=d&&d.zones;
+ return!!(z&&typeof z==='object'&&!d.type&&STUDIO_LEGACY_ZONE_KEYS.some(k=>k in z))}
+/* Konversi desain lama 7 zona ke struktur baru: kepala jadi tumpal dua ujung,
+   pinggir jadi tepi, badan penuh jadi balapak (tabur lama tidak digabung),
+   atau tabur bila badan lama kosong. */
+function convertLegacyDesign(d){
+ const z=d.zones||{};
+ const type=z.badan?'balapak':'tabur';
+ return{type,base_color:d.base_color,makau:d.makau,zones:{
+  tumpal_atas:z.kepala||null,tumpal_bawah:z.kepala||null,
+  tepi_kiri:z.pinggir_kiri||null,tepi_kanan:z.pinggir_kanan||null,
+  badan:z.badan||z.tabur||null}};
+}
+/* Validasi + normalisasi desain; mengembalikan snapshot lengkap (jenis kain,
+   nama motif, pola, warna, makau) beserta harga & estimasi server.
+   requireComplete=true untuk PO: jenis dipilih + kelima zona wajib terisi. */
 async function validateDesign(input,requireComplete){
- const d=input&&typeof input==='object'?input:{};
+ let d=input&&typeof input==='object'?input:{};
+ if(isLegacyDesign(d))d=convertLegacyDesign(d);
+ const type=String(d.type||'').toLowerCase();
+ if(!STUDIO_TYPE_KEYS.includes(type))
+  throw new Error('Pilih jenis kain dulu: Songket Balapak Penuh atau Songket Motif Tabur');
  const baseColor=String(d.base_color||'').toLowerCase();
  if(!validHexColor(baseColor))throw new Error('Warna dasar kain tidak valid');
  const makau=String(d.makau||'').toLowerCase();
@@ -447,77 +484,126 @@ async function validateDesign(input,requireComplete){
  for(const zone of STUDIO_ZONES){
   const sel=zonesIn[zone.key];
   if(!sel){zones[zone.key]=null;continue}
+  const purpose=zone.key==='badan'?(type==='balapak'?'badan_balapak':'badan_tabur'):zone.purpose;
   const motifId=Number(sel.motif_id);
   if(!Number.isInteger(motifId)||motifId<1)throw new Error('Motif pada zona '+zone.label+' tidak valid');
   const color=String(sel.color||'').toLowerCase();
   if(!validHexColor(color))throw new Error('Warna motif pada zona '+zone.label+' tidak valid');
   const motif=await qGet('SELECT * FROM motifs WHERE id=? AND active=1',motifId);
   if(!motif)throw new Error('Motif pada zona '+zone.label+' tidak ditemukan atau tidak aktif');
-  let allowed=[];try{allowed=JSON.parse(motif.zones_json||'[]')}catch{}
-  if(!allowed.includes(zone.key))
+  if(!motifPurposes(motif).includes(purpose)){
+   if(zone.key==='badan')
+    throw new Error(type==='balapak'
+     ?'Motif '+motif.name+' adalah motif tabur; Songket Balapak Penuh tidak bisa digabungkan dengan motif tabur'
+     :'Motif '+motif.name+' adalah motif balapak penuh; Songket Motif Tabur tidak bisa digabungkan dengan motif balapak');
    throw new Error('Motif '+motif.name+' tidak diizinkan untuk zona '+zone.label);
+  }
   zones[zone.key]={motif_id:motif.id,motif_name:motif.name,pattern_key:motif.pattern_key,
    color,price_add:motif.price_add,days_add:motif.days_add,is_example:!!motif.is_example};
   price+=motif.price_add;days+=motif.days_add;filled++;
  }
  if(requireComplete&&filled<STUDIO_ZONES.length)
-  throw new Error('Isi ketujuh zona kain dulu sebelum Pre-Order desain ini');
- return{design:{base_color:baseColor,makau,zones},
+  throw new Error('Isi kelima zona kain (tumpal atas, tumpal bawah, tepi kiri, tepi kanan, badan) dulu sebelum Pre-Order desain ini');
+ return{design:{type,base_color:baseColor,makau,zones},
   price,days,filled,
   breakdown:{base_price:pricing.base_price,makau_price:pricing.makau[makau],
    motif_total:price-pricing.base_price-pricing.makau[makau],base_days:pricing.base_days}};
 }
+const STUDIO_SEED_MOTIFS=[
+ ['Pucuk Rebung','pucuk-rebung','sedang',300000,5,['tumpal']],
+ ['Tanjak Lawang','tanjak-lawang','rumit',450000,7,['tumpal','badan_balapak']],
+ ['Rangkiang','rangkiang','sangat_rumit',550000,9,['tumpal','badan_balapak']],
+ ['Kaluak Limo','kaluak-paku','sedang',300000,5,['tumpal','badan_tabur']],
+ ['Saik Galamai','saik-galamai','ringan',150000,2,['tepi','badan_tabur']],
+ ['Kaluak Paku','kaluak-paku','sedang',225000,3,['tepi','badan_tabur','badan_balapak']],
+ ['Balah Ketupat','saik-galamai','rumit',400000,6,['tepi','badan_balapak']],
+ ['Itiak Pulang Patang','itiak-pulang-patang','rumit',500000,8,['badan_balapak']],
+ ['Bungo Tanjung','bungo-tanjung','sedang',275000,4,['badan_tabur','badan_balapak']],
+ ['Bintang','bintang','ringan',175000,2,['badan_tabur']],
+ ['Tampuk Manggih','bungo-tanjung','ringan',200000,3,['badan_tabur','tepi']]];
+function studioSeedTemplates(ids){
+ const z=(motif,color)=>({motif_id:ids[motif],color});
+ return[
+  ['Balapak Marun Gold','Meniru komposisi songket asli Pak: dasar marun, makau gold, tumpal pucuk besar di dua ujung, badan balapak penuh.',
+   {type:'balapak',base_color:'#4a0f14',makau:'gold',zones:{
+    tumpal_atas:z('Pucuk Rebung','#7a1f1f'),tumpal_bawah:z('Pucuk Rebung','#7a1f1f'),
+    tepi_kiri:z('Saik Galamai','#7a1f1f'),tepi_kanan:z('Saik Galamai','#7a1f1f'),
+    badan:z('Tanjak Lawang','#7a1f1f')}}],
+  ['Balapak Klasik Hitam','Hitam dan marun dengan makau gold, badan motif penuh yang megah.',
+   {type:'balapak',base_color:'#1a1512',makau:'gold',zones:{
+    tumpal_atas:z('Rangkiang','#7a1f1f'),tumpal_bawah:z('Rangkiang','#7a1f1f'),
+    tepi_kiri:z('Balah Ketupat','#7a1f1f'),tepi_kanan:z('Balah Ketupat','#7a1f1f'),
+    badan:z('Itiak Pulang Patang','#a83232')}}],
+  ['Tabur Pengantin Marun','Dasar marun dengan motif tabur bunga dan makau gold untuk hari istimewa.',
+   {type:'tabur',base_color:'#4a0f14',makau:'gold',zones:{
+    tumpal_atas:z('Kaluak Limo','#c9a84c'),tumpal_bawah:z('Kaluak Limo','#c9a84c'),
+    tepi_kiri:z('Tampuk Manggih','#c9a84c'),tepi_kanan:z('Tampuk Manggih','#c9a84c'),
+    badan:z('Bungo Tanjung','#c9a84c')}}],
+  ['Tabur Modern Silver','Navy tenang dengan motif tabur geometris ringan dan makau silver.',
+   {type:'tabur',base_color:'#16233f',makau:'silver',zones:{
+    tumpal_atas:z('Pucuk Rebung','#2e4a7a'),tumpal_bawah:z('Pucuk Rebung','#2e4a7a'),
+    tepi_kiri:z('Saik Galamai','#2e4a7a'),tepi_kanan:z('Saik Galamai','#2e4a7a'),
+    badan:z('Bintang','#5b7fb8')}}]];
+}
 async function seedStudio(){
- if(await setting('studio_seeded'))return;
  const t=now();
- const all=STUDIO_ZONE_KEYS;
- const rows=[
-  ['Pucuk Rebung','pucuk-rebung','sedang',250000,4,all],
-  ['Tanjak Lawang','tanjak-lawang','rumit',400000,6,['kepala','badan','tepi_atas','tepi_bawah']],
-  ['Bungo Tanjung','bungo-tanjung','sedang',275000,4,['kepala','badan','tabur']],
-  ['Kaluak Paku','kaluak-paku','sedang',225000,3,all],
-  ['Saik Galamai','saik-galamai','ringan',150000,2,['tepi_atas','tepi_bawah','pinggir_kiri','pinggir_kanan','tabur']],
-  ['Bintang','bintang','ringan',175000,2,['badan','tabur','kepala']],
-  ['Itiak Pulang Patang','itiak-pulang-patang','rumit',425000,7,['kepala','badan']],
-  ['Rangkiang','rangkiang','sangat_rumit',550000,9,['kepala','badan']]];
- const ids={};
- if((await qGet('SELECT COUNT(*) c FROM motifs')).c===0){
-  let sort=0;
-  for(const r of rows){
+ if(!await setting('studio_seeded')){
+  const ids={};let sort=0;
+  for(const r of STUDIO_SEED_MOTIFS){
    const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
     r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++sort,t);
    ids[r[0]]=info.lastInsertRowid;
   }
- }else{
-  for(const m of await qAll('SELECT id,name FROM motifs'))ids[m.name]=m.id;
+  sort=0;
+  for(const tp of studioSeedTemplates(ids))
+   await qRun('INSERT INTO studio_templates(name,description,design_json,active,is_example,sort,created_at) VALUES(?,?,?,1,1,?,?)',
+    tp[0],tp[1],JSON.stringify(tp[2]),++sort,t);
+  await setSetting('studio_seeded','1');
  }
- if((await qGet('SELECT COUNT(*) c FROM studio_templates')).c===0&&ids['Pucuk Rebung']){
-  const z=(motif,color)=>({motif_id:ids[motif],color});
-  const templates=[
-   ['Klasik Pandai Sikek','Hitam dan marun dengan benang makau gold, motif warisan di semua zona.',
-    {base_color:'#1a1512',makau:'gold',zones:{
-     kepala:z('Tanjak Lawang','#7a1f1f'),badan:z('Pucuk Rebung','#7a1f1f'),
-     tabur:z('Bintang','#a83232'),tepi_atas:z('Saik Galamai','#7a1f1f'),
-     tepi_bawah:z('Saik Galamai','#7a1f1f'),pinggir_kiri:z('Kaluak Paku','#7a1f1f'),
-     pinggir_kanan:z('Kaluak Paku','#7a1f1f')}}],
-   ['Pengantin Gold','Marun megah dengan rangkiang dan makau gold untuk hari istimewa.',
-    {base_color:'#4a0f14',makau:'gold',zones:{
-     kepala:z('Rangkiang','#c9a84c'),badan:z('Itiak Pulang Patang','#8c2b2b'),
-     tabur:z('Bungo Tanjung','#c9a84c'),tepi_atas:z('Tanjak Lawang','#8c2b2b'),
-     tepi_bawah:z('Tanjak Lawang','#8c2b2b'),pinggir_kiri:z('Saik Galamai','#c9a84c'),
-     pinggir_kanan:z('Saik Galamai','#c9a84c')}}],
-   ['Modern Silver','Navy tenang dengan makau silver dan motif geometris ringan.',
-    {base_color:'#16233f',makau:'silver',zones:{
-     kepala:z('Pucuk Rebung','#2e4a7a'),badan:z('Bintang','#2e4a7a'),
-     tabur:z('Bungo Tanjung','#5b7fb8'),tepi_atas:z('Saik Galamai','#2e4a7a'),
-     tepi_bawah:z('Saik Galamai','#2e4a7a'),pinggir_kiri:z('Kaluak Paku','#2e4a7a'),
-     pinggir_kanan:z('Kaluak Paku','#2e4a7a')}}]];
-  let sort=0;
-  for(const tp of templates)
+ /* Migrasi struktur baru untuk database yang sudah ter-seed versi 7 zona:
+    peruntukan motif contoh disesuaikan, motif contoh baru ditambah, templat
+    contoh lama dinonaktifkan dan diganti templat balapak/tabur. Motif &
+    templat buatan admin (bukan contoh) tidak ditimpa; nilai zona lama pada
+    motif admin dipetakan ke peruntukan baru. Sekali jalan. */
+ if(await setting('studio_v2_seeded'))return;
+ const existing=await qAll('SELECT * FROM motifs ORDER BY sort,id');
+ const byName={};
+ for(const m of existing)byName[m.name]=m;
+ let maxSort=existing.reduce((a,m)=>Math.max(a,m.sort||0),0);
+ for(const r of STUDIO_SEED_MOTIFS){
+  const ex=byName[r[0]];
+  if(!ex){
+   const info=await qRun('INSERT INTO motifs(name,pattern_key,complexity,price_add,days_add,zones_json,active,is_example,sort,created_at) VALUES(?,?,?,?,?,?,1,1,?,?)',
+    r[0],r[1],r[2],r[3],r[4],JSON.stringify(r[5]),++maxSort,t);
+   byName[r[0]]={id:info.lastInsertRowid,name:r[0]};
+  }else if(ex.is_example){
+   await qRun('UPDATE motifs SET pattern_key=?,complexity=?,price_add=?,days_add=?,zones_json=? WHERE id=?',
+    r[1],r[2],r[3],r[4],JSON.stringify(r[5]),ex.id);
+  }else{
+   await qRun('UPDATE motifs SET zones_json=? WHERE id=?',
+    JSON.stringify(motifPurposes(ex)),ex.id);
+  }
+ }
+ // Motif admin lain yang tidak ada di daftar contoh: petakan zona lamanya.
+ for(const m of existing)
+  if(!STUDIO_SEED_MOTIFS.some(r=>r[0]===m.name))
+   await qRun('UPDATE motifs SET zones_json=? WHERE id=?',JSON.stringify(motifPurposes(m)),m.id);
+ const ids={};for(const n of Object.keys(byName))ids[n]=byName[n].id;
+ const templates=await qAll('SELECT * FROM studio_templates ORDER BY sort,id');
+ let hasV2Example=false;
+ for(const tp of templates){
+  let d=null;try{d=JSON.parse(tp.design_json)}catch{}
+  if(tp.is_example&&tp.active&&d&&STUDIO_TYPE_KEYS.includes(d.type))hasV2Example=true;
+  else if(tp.is_example&&tp.active)
+   await qRun('UPDATE studio_templates SET active=0 WHERE id=?',tp.id);
+ }
+ if(!hasV2Example){
+  let sort=templates.reduce((a,x)=>Math.max(a,x.sort||0),0);
+  for(const tp of studioSeedTemplates(ids))
    await qRun('INSERT INTO studio_templates(name,description,design_json,active,is_example,sort,created_at) VALUES(?,?,?,1,1,?,?)',
     tp[0],tp[1],JSON.stringify(tp[2]),++sort,t);
  }
- await setSetting('studio_seeded','1');
+ await setSetting('studio_v2_seeded','1');
 }
 async function seed(){
  if(!await qGet("SELECT id FROM users WHERE email='admin@merisongket.local'")){
@@ -950,7 +1036,7 @@ async function api(req,res,pathname,query){
    const templates=(await qAll('SELECT * FROM studio_templates WHERE active=1 ORDER BY sort,id'))
     .map(t=>{let design=null;try{design=JSON.parse(t.design_json)}catch{}
      return{id:t.id,name:t.name,description:t.description,design,is_example:!!t.is_example}});
-   return send(res,200,{zones:STUDIO_ZONES,motifs,templates,pricing:await studioPricing(),
+   return send(res,200,{types:STUDIO_TYPES,zones:STUDIO_ZONES,purposes:STUDIO_PURPOSES,motifs,templates,pricing:await studioPricing(),
     patterns:STUDIO_PATTERNS,makau:STUDIO_MAKAU});
   }
   if(pathname==='/api/studio/quote'&&method==='POST'){
@@ -1486,19 +1572,20 @@ async function api(req,res,pathname,query){
      .map(t=>{let design=null;try{design=JSON.parse(t.design_json)}catch{}
       return{id:t.id,name:t.name,description:t.description,design,active:!!t.active,is_example:!!t.is_example}});
     // Statistik motif & makau terlaris dari snapshot desain pada pesanan.
-    const motifCount={},makauCount={};let designOrders=0;
+    const motifCount={},makauCount={},typeCount={};let designOrders=0;
     const snaps=await qAll(`SELECT oi.design_snapshot FROM order_items oi
      JOIN orders o ON o.id=oi.order_id WHERE oi.design_snapshot IS NOT NULL AND o.status<>'cancelled'`);
     for(const r of snaps){let d=null;try{d=JSON.parse(r.design_snapshot)}catch{}if(!d)continue;
      designOrders++;
      if(d.makau)makauCount[d.makau]=(makauCount[d.makau]||0)+1;
+     const dtype=d.type||(isLegacyDesign(d)?'lama':'');if(dtype)typeCount[dtype]=(typeCount[dtype]||0)+1;
      for(const z of Object.values(d.zones||{}))if(z&&z.motif_name)
       motifCount[z.motif_name]=(motifCount[z.motif_name]||0)+1;}
     const top=obj=>Object.entries(obj).map(([name,count])=>({name,count}))
      .sort((a,b)=>b.count-a.count).slice(0,10);
     return send(res,200,{motifs,templates,pricing:await studioPricing(),
-     zones:STUDIO_ZONES,patterns:STUDIO_PATTERNS,
-     stats:{design_items:designOrders,top_motifs:top(motifCount),top_makau:top(makauCount)}});
+     types:STUDIO_TYPES,zones:STUDIO_ZONES,purposes:STUDIO_PURPOSES,patterns:STUDIO_PATTERNS,
+     stats:{design_items:designOrders,top_motifs:top(motifCount),top_makau:top(makauCount),types:top(typeCount)}});
    }
    const parseMotifBody=b=>{
     const name=clean(b.name,80);if(!name)throw new Error('Nama motif wajib diisi');
@@ -1506,8 +1593,8 @@ async function api(req,res,pathname,query){
     if(!STUDIO_PATTERNS.includes(pattern))throw new Error('Pola motif tidak dikenali');
     const complexity=clean(b.complexity,20)||'sedang';
     if(!STUDIO_COMPLEXITY.includes(complexity))throw new Error('Tingkat kerumitan tidak valid');
-    const zones=Array.isArray(b.zones)?b.zones.filter(z=>STUDIO_ZONE_KEYS.includes(z)):[];
-    if(!zones.length)throw new Error('Pilih minimal satu zona yang diizinkan untuk motif ini');
+    const zones=Array.isArray(b.zones)?b.zones.filter(z=>STUDIO_PURPOSE_KEYS.includes(z)):[];
+    if(!zones.length)throw new Error('Pilih minimal satu peruntukan motif (tumpal, tepi, badan balapak, atau badan tabur)');
     return{name,pattern_key:pattern,complexity,
      price_add:int(b.price_add,0),days_add:int(b.days_add,0),
      zones_json:JSON.stringify([...new Set(zones)]),
@@ -1766,7 +1853,7 @@ const SEO_PAGES={
  '/penenun':{title:'Para Penenun Pandai Sikek | Meri Songket',
   description:'Kenali para penenun songket di Nagari Pandai Sikek yang menjaga warisan motif Minangkabau tetap hidup, helai demi helai.'},
  '/studio':{title:'Studio Motif Meri — Rancang Songket Pandai Sikek Sendiri | Meri Songket',
-  description:'Studio Motif Meri: rancang kain songket Pandai Sikek Anda sendiri. Pilih motif di tujuh zona kain, warna, dan benang makau silver, gold, atau tembaga, lalu Pre-Order dengan DP bebas.'},
+  description:'Studio Motif Meri: rancang kain songket Pandai Sikek Anda sendiri. Pilih jenis Balapak Penuh atau Motif Tabur, motif tumpal dua ujung, motif tepi, warna, dan benang makau silver, gold, atau tembaga, lalu Pre-Order dengan DP bebas.'},
  '/layanan':{title:'Layanan — Pengiriman, Perawatan & Pembayaran | Meri Songket',
   description:'Layanan Meri Songket: pengiriman terlacak dengan nomor resi, perawatan kain songket, pembayaran Midtrans Virtual Account & QRIS, dan concierge WhatsApp.'}};
 const escAttr=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

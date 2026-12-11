@@ -1,13 +1,37 @@
 'use strict';
 /* ============================================================
    Studio Motif Meri — rancang songket Pandai Sikek sendiri.
-   Kain kosong 7 zona yang bisa diklik; motif contoh digambar
-   prosedural (SVG pattern) dari pattern_key, bukan gambar luar.
-   Harga di layar dihitung dari data server; harga final PO
+   Struktur mengikuti songket asli: customer menentukan jenis kain
+   dulu (Balapak Penuh atau Motif Tabur, tidak bisa digabungkan),
+   lalu mengisi Tumpal/Pucuk Atas, Tumpal/Pucuk Bawah, Tepi Kiri,
+   Tepi Kanan, dan Badan Kain. Motif contoh digambar prosedural
+   (SVG pattern) dari pattern_key. Desain lama 7 zona tetap bisa
+   dibuka/dirender dan dikonversi saat diedit. Harga final PO
    selalu dihitung ulang server saat checkout.
    ============================================================ */
 const ST_T=(id,en)=>LANG==='en'?en:id;
+const ST_TYPES=[
+ {key:'balapak',id:'Songket Balapak Penuh',en:'Full Balapak Songket',
+  descId:'Motif penuh memenuhi badan kain dalam pita-pita motif berulang, seperti songket balapak asli.',
+  descEn:'Motifs fully cover the cloth body in repeating motif bands, like true balapak songket.'},
+ {key:'tabur',id:'Songket Motif Tabur',en:'Scattered Motif Songket',
+  descId:'Motif bertabur di atas warna dasar badan kain, lebih ringan dan lapang.',
+  descEn:'Motifs scattered over the body base colour, lighter and airier.'}];
+const ST_TYPE_LABEL=k=>{const t=ST_TYPES.find(x=>x.key===k);return t?ST_T(t.id,t.en):k};
 const ST_ZONES=[
+ {key:'tumpal_atas',id:'Tumpal/Pucuk Atas',en:'Top Tumpal/Pucuk',purpose:'tumpal',x:52,y:0,w:536,h:170},
+ {key:'tumpal_bawah',id:'Tumpal/Pucuk Bawah',en:'Bottom Tumpal/Pucuk',purpose:'tumpal',x:52,y:750,w:536,h:170},
+ {key:'tepi_kiri',id:'Tepi Kiri',en:'Left Border',purpose:'tepi',x:0,y:0,w:52,h:920},
+ {key:'tepi_kanan',id:'Tepi Kanan',en:'Right Border',purpose:'tepi',x:588,y:0,w:52,h:920},
+ {key:'badan',id:'Badan Kain',en:'Cloth Body',purpose:null,x:52,y:170,w:536,h:580}];
+const ST_ZONE_LABEL=k=>{const z=ST_ZONES.find(x=>x.key===k);return z?ST_T(z.id,z.en):k};
+const ST_PURPOSES=[
+ {key:'tumpal',id:'Motif Tumpal/Pucuk',en:'Tumpal/Pucuk Motif'},
+ {key:'tepi',id:'Motif Tepi',en:'Border Motif'},
+ {key:'badan_balapak',id:'Motif Badan Balapak Penuh',en:'Full Balapak Body Motif'},
+ {key:'badan_tabur',id:'Motif Badan Tabur',en:'Scattered Body Motif'}];
+const ST_PURPOSE_LABEL=k=>{const x=ST_PURPOSES.find(y=>y.key===k);return x?ST_T(x.id,x.en):k};
+const ST_LEGACY_ZONES=[
  {key:'kepala',id:'Kepala Kain',en:'Cloth Head',x:44,y:58,w:552,h:196,tile:64},
  {key:'badan',id:'Badan Kain',en:'Cloth Body',x:44,y:254,w:552,h:420,tile:64},
  {key:'tabur',id:'Motif Tabur',en:'Scattered Motifs',x:44,y:674,w:552,h:168,tile:48},
@@ -15,7 +39,18 @@ const ST_ZONES=[
  {key:'tepi_bawah',id:'Tepi Bawah',en:'Bottom Border',x:44,y:842,w:552,h:58,tile:36},
  {key:'pinggir_kiri',id:'Pinggir Kiri',en:'Left Edge',x:0,y:0,w:44,h:900,tile:36},
  {key:'pinggir_kanan',id:'Pinggir Kanan',en:'Right Edge',x:596,y:0,w:44,h:900,tile:36}];
-const ST_ZONE_LABEL=k=>{const z=ST_ZONES.find(x=>x.key===k);return z?ST_T(z.id,z.en):k};
+const stIsLegacy=d=>!!(d&&d.zones&&!d.type&&
+ ['kepala','tabur','tepi_atas','tepi_bawah','pinggir_kiri','pinggir_kanan'].some(k=>k in d.zones));
+function stConvertLegacy(d){
+ const z=d.zones||{};
+ return{type:z.badan?'balapak':'tabur',base_color:d.base_color,makau:d.makau,zones:{
+  tumpal_atas:z.kepala||null,tumpal_bawah:z.kepala||null,
+  tepi_kiri:z.pinggir_kiri||null,tepi_kanan:z.pinggir_kanan||null,
+  badan:z.badan||z.tabur||null}};
+}
+const stZonePurpose=(zoneKey,type)=>zoneKey==='badan'
+ ?(type==='balapak'?'badan_balapak':type==='tabur'?'badan_tabur':null)
+ :(ST_ZONES.find(z=>z.key===zoneKey)||{}).purpose;
 const ST_MAKAU={
  silver:{id:'Silver',en:'Silver',stops:['#f7f7fa','#a7adb8','#e9ebef','#767d89','#dfe3e9']},
  gold:{id:'Gold',en:'Gold',stops:['#fff3c4','#c9a84c','#8a6d1f','#f0d98c','#b08a2e']},
@@ -26,14 +61,15 @@ const ST_COMPLEXITY={ringan:['Ringan','Light'],sedang:['Sedang','Medium'],
  rumit:['Rumit','Intricate'],sangat_rumit:['Sangat Rumit','Very Intricate']};
 const stReducedMotion=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 const stClone=o=>JSON.parse(JSON.stringify(o));
-let stData=null,stDesign=null,stZone='kepala',stColor='#7a1f1f',
+let stData=null,stDesign=null,stZone='tumpal_atas',stColor='#7a1f1f',
  stSavedId=null,stName='',stZoom=1,stMyDesigns=null,stUid=0;
 
-function stEmptyDesign(){return{base_color:'#1a1512',makau:'gold',
+function stEmptyDesign(){return{type:null,base_color:'#4a0f14',makau:'gold',
  zones:Object.fromEntries(ST_ZONES.map(z=>[z.key,null]))}}
 function stLoadDraft(){
  try{const d=JSON.parse(localStorage.getItem('meri_studio_draft')||'null');
-  if(d&&d.design&&d.design.zones){stDesign=d.design;stSavedId=d.saved_id||null;stName=d.name||'';return}}catch(e){}
+  if(d&&d.design&&d.design.zones){stDesign=stIsLegacy(d.design)?stConvertLegacy(d.design):d.design;
+   stSavedId=d.saved_id||null;stName=d.name||'';return}}catch(e){}
  stDesign=stEmptyDesign();stSavedId=null;stName='';
 }
 function stSaveDraft(){try{localStorage.setItem('meri_studio_draft',
@@ -91,11 +127,15 @@ function stLuminance(hex){
  const n=parseInt(String(hex).slice(1),16);
  return(0.299*(n>>16&255)+0.587*(n>>8&255)+0.114*(n&255))/255;
 }
-/* Render kain dari desain/snapshot. Snapshot pesanan membawa pattern_key
-   sendiri, jadi lembar produksi tetap benar walau motif diubah admin. */
-function designClothSVG(design,opts={}){
- const uid='st'+(++stUid),makau=ST_MAKAU[design.makau]?design.makau:'gold';
- const defs=[`<linearGradient id="${uid}-metal" x1="0" y1="0" x2="1" y2="1">${stMetalStops(makau)}</linearGradient>`,
+/* Render kain dari desain/snapshot menyerupai foto songket asli Pak:
+   kain panjang, tumpal/pucuk segitiga besar di kedua ujung, lajur tepi
+   sempit bermotif di sisi kiri-kanan, badan di tengah (balapak penuh
+   berupa pita motif berulang, atau motif tabur di atas warna dasar).
+   Snapshot pesanan membawa pattern_key sendiri, jadi lembar produksi
+   tetap benar walau motif diubah admin. Desain lama 7 zona dirender
+   dengan geometri lamanya. */
+function stClothDefs(uid,makau){
+ return [`<linearGradient id="${uid}-metal" x1="0" y1="0" x2="1" y2="1">${stMetalStops(makau)}</linearGradient>`,
   `<linearGradient id="${uid}-fold" x1="0" y1="0" x2="1" y2="0">
    <stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".14" stop-color="#fff" stop-opacity=".10"/>
    <stop offset=".30" stop-color="#000" stop-opacity=".16"/><stop offset=".48" stop-color="#fff" stop-opacity=".07"/>
@@ -108,42 +148,134 @@ function designClothSVG(design,opts={}){
   `<pattern id="${uid}-weave" width="4" height="4" patternUnits="userSpaceOnUse">
    <path d="M0 1 H4 M1 0 V4" stroke="#000" stroke-opacity=".16" stroke-width=".7"/>
    <path d="M0 3 H4" stroke="#fff" stroke-opacity=".07" stroke-width=".7"/></pattern>`];
- const zoneEls=ST_ZONES.map(z=>{
+}
+function stSelPattern(sel){
+ const m=sel?stMotif(sel.motif_id):null;
+ return sel?(sel.pattern_key||(m?m.pattern_key:'pucuk-rebung')):null;
+}
+function designClothSVG(design,opts={}){
+ if(stIsLegacy(design))return designClothSVGLegacy(design,opts);
+ const uid='st'+(++stUid),makau=ST_MAKAU[design.makau]?design.makau:'gold';
+ const metal=`url(#${uid}-metal)`;
+ const defs=stClothDefs(uid,makau);
+ const labelFill=stLuminance(design.base_color)>.55?'rgba(20,16,10,.75)':'rgba(255,248,230,.85)';
+ const zoneInner=z=>{
   const sel=design.zones?design.zones[z.key]:null;
-  const labelFill=stLuminance(design.base_color)>.55?'rgba(20,16,10,.75)':'rgba(255,248,230,.85)';
-  let inner='';
-  if(sel){
-   const m=stMotif(sel.motif_id);
-   const pattern=sel.pattern_key||(m?m.pattern_key:'pucuk-rebung');
-   const pid=uid+'-'+z.key;
-   defs.push(`<pattern id="${pid}" width="${z.tile}" height="${z.tile}" patternUnits="userSpaceOnUse"
-     patternTransform="scale(${z.tile/56})">${stPatternInner(pattern,sel.color,`url(#${uid}-metal)`)}</pattern>`);
-   inner=`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid})"/>`;
-  }else{
-   inner=`<rect x="${z.x+3}" y="${z.y+3}" width="${z.w-6}" height="${z.h-6}" fill="rgba(255,255,255,.045)"
+  if(!sel){
+   let t=`<rect x="${z.x+3}" y="${z.y+3}" width="${z.w-6}" height="${z.h-6}" fill="rgba(255,255,255,.045)"
      stroke="${labelFill}" stroke-opacity=".45" stroke-dasharray="5 5"/>`;
-   if(z.w>90&&z.h>40)inner+=`<text x="${z.x+z.w/2}" y="${z.y+z.h/2+4}" text-anchor="middle"
+   if(z.w>90)t+=`<text x="${z.x+z.w/2}" y="${z.y+z.h/2+4}" text-anchor="middle"
      font-size="15" letter-spacing="3" fill="${labelFill}" font-family="Jost,sans-serif">${esc(ST_ZONE_LABEL(z.key).toUpperCase())}</text>`;
+   else t+=`<text transform="rotate(-90 ${z.x+z.w/2} ${z.y+z.h/2})" x="${z.x+z.w/2}" y="${z.y+z.h/2+4}"
+     text-anchor="middle" font-size="14" letter-spacing="3" fill="${labelFill}"
+     font-family="Jost,sans-serif">${esc(ST_ZONE_LABEL(z.key).toUpperCase())}</text>`;
+   return t;
   }
+  const pattern=stSelPattern(sel),pid=uid+'-'+z.key;
+  if(z.key==='tumpal_atas'||z.key==='tumpal_bawah'){
+   const top=z.key==='tumpal_atas',n=7,tw=z.w/n;
+   const baseY=top?z.y:z.y+z.h,apexY=top?z.y+z.h-18:z.y+18;
+   let tris='';
+   for(let i=0;i<n;i++){
+    const x0=z.x+i*tw,x1=x0+tw,xc=x0+tw/2;
+    tris+=`<path d="M${x0.toFixed(1)} ${baseY} L${xc.toFixed(1)} ${apexY} L${x1.toFixed(1)} ${baseY} Z"/>`;
+   }
+   defs.push(`<pattern id="${pid}-bg" width="44" height="44" patternUnits="userSpaceOnUse"
+     patternTransform="scale(.8)">${stPatternInner(pattern,metal,sel.color)}</pattern>`,
+    `<pattern id="${pid}" width="44" height="44" patternUnits="userSpaceOnUse"
+     patternTransform="scale(.8)">${stPatternInner(pattern,sel.color,metal)}</pattern>`,
+    `<clipPath id="${pid}-clip">${tris}</clipPath>`);
+   return `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid}-bg)"/>
+    <g clip-path="url(#${pid}-clip)">
+     <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${esc(sel.color)}"/>
+     <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid})"/></g>
+    <g fill="none" stroke="${metal}" stroke-width="3">${tris}</g>
+    <rect x="${z.x}" y="${top?z.y:z.y+z.h-12}" width="${z.w}" height="12" fill="${esc(sel.color)}"/>
+    <rect x="${z.x}" y="${top?z.y+12:z.y+z.h-15}" width="${z.w}" height="3" fill="${metal}"/>`;
+  }
+  if(z.key==='tepi_kiri'||z.key==='tepi_kanan'){
+   defs.push(`<pattern id="${pid}" width="56" height="56" patternUnits="userSpaceOnUse"
+     patternTransform="scale(.93)">${stPatternInner(pattern,sel.color,metal)}</pattern>`);
+   return `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="${esc(sel.color)}" opacity=".35"/>
+    <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid})"/>
+    <path d="M${z.x+5} 0 V920 M${z.x+z.w-5} 0 V920" stroke="${metal}" stroke-width="2.4"/>
+    <path d="M${z.x+10} 0 V920 M${z.x+z.w-10} 0 V920" stroke="${esc(sel.color)}" stroke-width="1.6"/>`;
+  }
+  // Badan kain: balapak penuh (pita motif berulang) atau motif tabur.
+  if(design.type==='tabur'){
+   defs.push(`<pattern id="${pid}" width="134" height="145" patternUnits="userSpaceOnUse">
+     <g transform="translate(39 44)">${stPatternInner(pattern,sel.color,metal)}</g>
+     <circle cx="10" cy="12" r="3" fill="${metal}"/><circle cx="124" cy="133" r="3" fill="${metal}"/>
+     <circle cx="124" cy="12" r="2" fill="${esc(sel.color)}"/><circle cx="10" cy="133" r="2" fill="${esc(sel.color)}"/></pattern>`);
+   return `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid})"/>`;
+  }
+  defs.push(`<pattern id="${pid}" width="112" height="112" patternUnits="userSpaceOnUse"
+    patternTransform="scale(1.2)">${stPatternInner(pattern,sel.color,metal)}</pattern>`,
+   `<pattern id="${pid}-b" width="112" height="112" x="67" patternUnits="userSpaceOnUse"
+    patternTransform="scale(1.2)">${stPatternInner(pattern,metal,sel.color)}</pattern>`);
+  let bands='';const rows=5,bh=z.h/rows;
+  for(let i=0;i<rows;i++){
+   const y=z.y+i*bh;
+   bands+=`<rect x="${z.x}" y="${y}" width="${z.w}" height="${bh}" fill="${esc(sel.color)}" opacity="${i%2?.28:.16}"/>
+    <rect x="${z.x}" y="${y}" width="${z.w}" height="${bh}" fill="url(#${pid}${i%2?'-b':''})"/>
+    <rect x="${z.x}" y="${y}" width="${z.w}" height="4" fill="${metal}"/>
+    <rect x="${z.x}" y="${y+8}" width="${z.w}" height="2" fill="${esc(sel.color)}"/>
+    <rect x="${z.x}" y="${y+bh-6}" width="${z.w}" height="2" fill="${metal}"/>`;
+  }
+  return bands;
+ };
+ const zoneEls=ST_ZONES.map(z=>{
   const selected=opts.interactive&&opts.selectedZone===z.key;
   const changed=opts.changedZone===z.key;
-  return `<g class="st-zone-g${changed?' st-zone-changed':''}">${inner}
+  return `<g class="st-zone-g${changed?' st-zone-changed':''}">${zoneInner(z)}
    <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="none"
     stroke="${selected?'#c9a84c':'rgba(0,0,0,.35)'}" stroke-width="${selected?3.5:1}" ${selected?'stroke-dasharray="9 6"':''}/>
    ${opts.interactive?`<rect class="st-zone-hit" data-st-zone="${z.key}" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}"
      fill="transparent" tabindex="0" role="button" aria-label="${esc(ST_ZONE_LABEL(z.key))}"><title>${esc(ST_ZONE_LABEL(z.key))}</title></rect>`:''}
   </g>`;
  }).join('');
+ let fringe='';for(let x=8;x<640;x+=14)fringe+=`<path d="M${x} 920 v20" stroke="${metal}" stroke-width="2.4"/>`;
+ return `<svg class="st-cloth" viewBox="0 0 640 946" role="img"
+   aria-label="${ST_T('Kain songket hasil rancangan','Designed songket cloth')}">
+  <defs>${defs.join('')}</defs>
+  <rect x="0" y="0" width="640" height="920" fill="${esc(design.base_color)}"/>
+  ${zoneEls}
+  <rect x="0" y="0" width="640" height="920" fill="url(#${uid}-weave)" pointer-events="none"/>
+  <rect x="0" y="0" width="640" height="920" fill="url(#${uid}-fold)" pointer-events="none"/>
+  <rect x="0" y="0" width="640" height="920" fill="url(#${uid}-sheen)" pointer-events="none"/>
+  <rect x="1" y="1" width="638" height="918" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="2" pointer-events="none"/>
+  ${fringe}</svg>`;
+}
+function designClothSVGLegacy(design,opts={}){
+ const uid='st'+(++stUid),makau=ST_MAKAU[design.makau]?design.makau:'gold';
+ const defs=stClothDefs(uid,makau);
+ const zoneEls=ST_LEGACY_ZONES.map(z=>{
+  const sel=design.zones?design.zones[z.key]:null;
+  const labelFill=stLuminance(design.base_color)>.55?'rgba(20,16,10,.75)':'rgba(255,248,230,.85)';
+  let inner='';
+  if(sel){
+   const pid=uid+'-'+z.key;
+   defs.push(`<pattern id="${pid}" width="${z.tile}" height="${z.tile}" patternUnits="userSpaceOnUse"
+     patternTransform="scale(${z.tile/56})">${stPatternInner(stSelPattern(sel),sel.color,`url(#${uid}-metal)`)}</pattern>`);
+   inner=`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="url(#${pid})"/>`;
+  }else{
+   inner=`<rect x="${z.x+3}" y="${z.y+3}" width="${z.w-6}" height="${z.h-6}" fill="rgba(255,255,255,.045)"
+     stroke="${labelFill}" stroke-opacity=".45" stroke-dasharray="5 5"/>`;
+   if(z.w>90&&z.h>40)inner+=`<text x="${z.x+z.w/2}" y="${z.y+z.h/2+4}" text-anchor="middle"
+     font-size="15" letter-spacing="3" fill="${labelFill}" font-family="Jost,sans-serif">${esc(ST_T(z.id,z.en).toUpperCase())}</text>`;
+  }
+  return `<g>${inner}<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="none"
+   stroke="rgba(0,0,0,.35)" stroke-width="1"/></g>`;
+ }).join('');
  let fringe='';for(let x=8;x<640;x+=14)fringe+=`<path d="M${x} 900 v20" stroke="url(#${uid}-metal)" stroke-width="2.4"/>`;
  return `<svg class="st-cloth" viewBox="0 0 640 926" role="img"
-   aria-label="${ST_T('Kain songket hasil rancangan','Designed songket cloth')}">
+   aria-label="${ST_T('Kain songket desain lama','Legacy design songket cloth')}">
   <defs>${defs.join('')}</defs>
   <rect x="0" y="0" width="640" height="900" fill="${esc(design.base_color)}"/>
   ${zoneEls}
   <rect x="0" y="0" width="640" height="900" fill="url(#${uid}-weave)" pointer-events="none"/>
   <rect x="0" y="0" width="640" height="900" fill="url(#${uid}-fold)" pointer-events="none"/>
   <rect x="0" y="0" width="640" height="900" fill="url(#${uid}-sheen)" pointer-events="none"/>
-  <rect x="1" y="1" width="638" height="898" fill="none" stroke="rgba(0,0,0,.5)" stroke-width="2" pointer-events="none"/>
   ${fringe}</svg>`;
 }
 function stSwatchSVG(motif,makau,color){
@@ -153,13 +285,17 @@ function stSwatchSVG(motif,makau,color){
   <rect width="56" height="56" fill="#241c15"/>${stPatternInner(motif.pattern_key,color||'#a83232',`url(#${uid}-m)`)}</svg>`;
 }
 function designSummaryHTML(design){
- const rows=ST_ZONES.map(z=>{
+ const legacy=stIsLegacy(design);
+ const zoneList=legacy?ST_LEGACY_ZONES:ST_ZONES;
+ const rows=zoneList.map(z=>{
   const sel=design.zones?design.zones[z.key]:null;
   const m=sel?stMotif(sel.motif_id):null;
   const name=sel?(sel.motif_name||(m?m.name:'Motif')):ST_T('— kosong —','— empty —');
-  return `<div class="row"><span>${esc(ST_ZONE_LABEL(z.key))}</span>
+  return `<div class="row"><span>${esc(legacy?ST_T(z.id,z.en):ST_ZONE_LABEL(z.key))}</span>
    <b>${sel?`<span class="st-dot" style="background:${esc(sel.color)}"></span>`:''}${esc(name)}</b></div>`}).join('');
  return `<div class="summary st-summary">
+  <div class="row"><span>${ST_T('Jenis kain','Cloth type')}</span>
+   <b>${legacy?ST_T('Desain lama (7 zona)','Legacy design (7 zones)'):esc(design.type?ST_TYPE_LABEL(design.type):ST_T('— belum dipilih —','— not chosen yet —'))}</b></div>
   <div class="row"><span>${ST_T('Warna dasar','Base colour')}</span>
    <b><span class="st-dot" style="background:${esc(design.base_color)}"></span>${esc(design.base_color)}</b></div>
   <div class="row"><span>${ST_T('Benang makau','Makau thread')}</span>
@@ -172,6 +308,8 @@ function studioProductionHTML(item,isAdmin){
   <h3>${isAdmin?ST_T('Lembar Produksi — Desain Studio Motif','Production Sheet — Motif Studio Design')
    :ST_T('Desain Anda — Studio Motif','Your Design — Motif Studio')}</h3>
   ${d.design_name?`<p><b>${esc(d.design_name)}</b></p>`:''}
+  <p>${ST_T('Jenis kain','Cloth type')}: <b>${stIsLegacy(d)
+   ?ST_T('Desain lama (7 zona)','Legacy design (7 zones)'):esc(ST_TYPE_LABEL(d.type))}</b></p>
   <div class="st-production-cloth">${designClothSVG(d,{})}</div>
   ${designSummaryHTML(d)}
   ${d.price?`<p class="muted">${ST_T('Harga desain terkunci','Locked design price')}: <b>${rp(d.price)}</b>
@@ -185,8 +323,8 @@ async function renderStudio(params){
  app.innerHTML=`<section class="page st-page"><span class="eyebrow dark">Studio Motif Meri</span>
   <h1>${ST_T('Rancang Songket Anda Sendiri','Design Your Own Songket')}</h1>
   <p class="muted st-lead">${ST_T(
-   'Mulai dari kain kosong, klik salah satu dari tujuh zona, lalu pilih motif Pandai Sikek yang mengisinya. Atur warna dasar, warna motif, dan benang makau silver, gold, atau tembaga — harga dan estimasi penenunan terhitung langsung.',
-   'Start from an empty cloth, tap one of the seven zones, then choose the Pandai Sikek motif that fills it. Set the base colour, motif colours, and silver, gold, or copper makau thread — price and weaving estimate update instantly.')}</p>
+   'Tentukan dulu jenis kainnya: Songket Balapak Penuh atau Songket Motif Tabur — keduanya tidak bisa digabungkan. Lalu isi tumpal/pucuk di dua ujung, motif tepi kiri-kanan, dan badan kain. Atur warna dasar, warna motif, dan benang makau silver, gold, atau tembaga — harga dan estimasi penenunan terhitung langsung.',
+   'First choose the cloth type: Full Balapak Songket or Scattered Motif Songket — the two cannot be combined. Then fill the tumpal/pucuk at both ends, the left and right borders, and the cloth body. Set colours and silver, gold, or copper makau thread — price and weaving estimate update instantly.')}</p>
   <div id="stRoot"><p class="muted">${ST_T('Memuat studio…','Loading the studio…')}</p></div></section>`;
  try{
   if(!stData)stData=await api('/api/studio');
@@ -195,13 +333,17 @@ async function renderStudio(params){
  const share=params.get('share');
  if(share){
   try{const d=await api('/api/studio/shared/'+encodeURIComponent(share));
-   if(d.design){stDesign=d.design;stSavedId=null;stName=d.name||'';stSaveDraft();
+   if(d.design){stDesign=stIsLegacy(d.design)?stConvertLegacy(d.design):d.design;stSavedId=null;stName=d.name||'';stSaveDraft();
     toast(ST_T('Desain bersama dimuat — Anda bisa mengubah dan menyimpannya sebagai desain Anda.',
      'Shared design loaded — you can change it and save it as your own.'))}}
   catch(x){toast(x.message)}
  }
  const root=$('#stRoot');if(!root)return;
  root.innerHTML=`
+ <div class="st-block st-type-block"><h3>${ST_T('Langkah 1 — Tentukan Jenis Kain','Step 1 — Choose the Cloth Type')}</h3>
+  <p class="muted">${ST_T('Balapak penuh dan motif tabur tidak bisa digabungkan dalam satu kain. Mengganti jenis akan mengosongkan pilihan motif badan yang tidak sesuai.',
+   'Full balapak and scattered motifs cannot be combined in one cloth. Switching type clears the body motif that no longer fits.')}</p>
+  <div class="st-types" id="stTypes"></div></div>
  <div class="st-templates" id="stTemplates"></div>
  <div class="st-layout">
   <div class="st-cloth-col">
@@ -220,6 +362,8 @@ async function renderStudio(params){
     <div class="st-zone-tabs" id="stZoneTabs"></div>
     <div id="stMotifPicker"></div>
     <div class="st-row-btns">
+     <button type="button" class="btn outline small" id="stSameTumpal">${ST_T('Samakan Tumpal Bawah dengan Atas','Match Bottom Tumpal to Top')}</button>
+     <button type="button" class="btn outline small" id="stSameTepi">${ST_T('Samakan Tepi Kanan dengan Kiri','Match Right Border to Left')}</button>
      <button type="button" class="btn outline small" id="stClearZone">${ST_T('Kosongkan Zona','Clear Zone')}</button>
      <button type="button" class="btn outline small" id="stRandom">${ST_T('Acak Kombinasi Serasi','Random Harmonious Mix')}</button>
      <button type="button" class="btn outline small" id="stClearAll">${ST_T('Mulai dari Kain Kosong','Start from Empty Cloth')}</button>
@@ -258,18 +402,46 @@ function stDrawTemplates(){
   <div class="st-template-row">${stData.templates.map(t=>`
    <button type="button" class="st-template" data-st-template="${t.id}">
     <span class="st-template-cloth">${designClothSVG(t.design,{})}</span>
-    <b>${esc(t.name)}</b>${t.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
+    <b>${esc(t.name)}</b>${t.design&&t.design.type?`<span class="st-chip">${esc(ST_TYPE_LABEL(t.design.type))}</span>`:''}${t.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
     <small>${esc(t.description||'')}</small></button>`).join('')}</div>`;
  el.querySelectorAll('[data-st-template]').forEach(b=>b.onclick=()=>{
   const t=stData.templates.find(x=>x.id==b.dataset.stTemplate);if(!t)return;
-  stDesign=stClone(t.design);stSavedId=null;stName=t.name;
+  stDesign=stIsLegacy(t.design)?stConvertLegacy(stClone(t.design)):stClone(t.design);stSavedId=null;stName=t.name;
   const ni=$('#stNameInput');if(ni)ni.value=stName;
   stSaveDraft();stDraw('badan');
   toast(ST_T('Templat diterapkan. Silakan ubah motif dan warnanya.','Template applied. Feel free to change motifs and colours.'));
  });
 }
+function stTypePreview(type){
+ const sel=(pattern_key,color)=>({motif_id:0,pattern_key,color});
+ return designClothSVG({type,base_color:'#4a0f14',makau:'gold',zones:{
+  tumpal_atas:sel('pucuk-rebung','#7a1f1f'),tumpal_bawah:sel('pucuk-rebung','#7a1f1f'),
+  tepi_kiri:sel('saik-galamai','#7a1f1f'),tepi_kanan:sel('saik-galamai','#7a1f1f'),
+  badan:sel(type==='balapak'?'tanjak-lawang':'bungo-tanjung',type==='balapak'?'#7a1f1f':'#c9a84c')}},{});
+}
 function stDraw(changedZone){
  const cloth=$('#stCloth');if(!cloth)return;
+ const typesEl=$('#stTypes');
+ if(typesEl){
+  typesEl.innerHTML=ST_TYPES.map(t=>`
+   <button type="button" class="st-type${stDesign.type===t.key?' active':''}" data-st-type="${t.key}"
+    aria-pressed="${stDesign.type===t.key}">
+    <span class="st-type-cloth">${stTypePreview(t.key)}</span>
+    <span class="st-type-text"><b>${esc(ST_T(t.id,t.en))}</b>
+    <small>${esc(ST_T(t.descId,t.descEn))}</small></span></button>`).join('');
+  typesEl.querySelectorAll('[data-st-type]').forEach(b=>b.onclick=()=>{
+   const next=b.dataset.stType;
+   if(stDesign.type===next)return;
+   if(stDesign.type&&stDesign.zones.badan&&!confirm(ST_T(
+    'Mengganti jenis kain akan mengosongkan motif badan yang sudah dipilih, karena balapak penuh dan motif tabur tidak bisa digabungkan. Lanjutkan?',
+    'Switching cloth type will clear the chosen body motif, because full balapak and scattered motifs cannot be combined. Continue?')))return;
+   const hadBody=!!stDesign.zones.badan;
+   stDesign.type=next;stDesign.zones.badan=null;stZone='badan';stSaveDraft();stDraw('badan');
+   toast(hadBody?ST_T('Jenis diganti dan motif badan dikosongkan. Silakan pilih motif badan yang sesuai jenis baru.',
+     'Type switched and the body motif was cleared. Please choose a body motif for the new type.')
+    :ST_T('Jenis kain dipilih. Sekarang isi zona-zonanya.','Cloth type chosen. Now fill its zones.'));
+  });
+ }
  cloth.innerHTML=designClothSVG(stDesign,{interactive:true,selectedZone:stZone,changedZone});
  cloth.style.width=(stZoom*100)+'%';
  cloth.querySelectorAll('[data-st-zone]').forEach(r=>{
@@ -277,22 +449,27 @@ function stDraw(changedZone){
   r.addEventListener('click',pick);
   r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}});
  });
- $('#stFilled').textContent=ST_T(`${stFilled(stDesign)} dari 7 zona terisi`,
-  `${stFilled(stDesign)} of 7 zones filled`);
+ $('#stFilled').textContent=(stDesign.type?ST_TYPE_LABEL(stDesign.type)+' · ':'')
+  +ST_T(`${stFilled(stDesign)} dari 5 zona terisi`,`${stFilled(stDesign)} of 5 zones filled`);
  $('#stZoneTabs').innerHTML=ST_ZONES.map(z=>`<button type="button"
    class="st-zone-tab${stZone===z.key?' active':''}${stDesign.zones[z.key]?' filled':''}"
    data-st-tab="${z.key}">${esc(ST_ZONE_LABEL(z.key))}</button>`).join('');
  document.querySelectorAll('[data-st-tab]').forEach(b=>b.onclick=()=>{stZone=b.dataset.stTab;stDraw()});
- const allowed=stData.motifs.filter(m=>m.zones.includes(stZone));
+ const purpose=stZonePurpose(stZone,stDesign.type);
+ const allowed=purpose?stData.motifs.filter(m=>(m.purposes||m.zones).includes(purpose)):[];
  const current=stDesign.zones[stZone];
- $('#stMotifPicker').innerHTML=`<p class="muted">${ST_T('Motif untuk','Motifs for')} <b>${esc(ST_ZONE_LABEL(stZone))}</b></p>
-  <div class="st-motif-grid">${allowed.map(m=>`
+ $('#stMotifPicker').innerHTML=(!purpose
+  ?`<p class="muted">${ST_T('Tentukan jenis kain dulu di Langkah 1 — badan kain balapak penuh tidak bisa digabungkan dengan motif tabur, dan sebaliknya.',
+     'Choose the cloth type first in Step 1 — a full balapak body cannot be combined with scattered motifs, and vice versa.')}</p>`
+  :`<p class="muted">${ST_T('Motif untuk','Motifs for')} <b>${esc(ST_ZONE_LABEL(stZone))}</b>
+   <small>(${esc(ST_PURPOSE_LABEL(purpose))})</small></p>`)
+  +`<div class="st-motif-grid">${allowed.map(m=>`
    <button type="button" class="st-motif${current&&current.motif_id===m.id?' active':''}" data-st-motif="${m.id}">
     ${stSwatchSVG(m,stDesign.makau,current&&current.motif_id===m.id?current.color:stColor)}
     <b>${esc(m.name)}</b>${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
     <small>${esc(ST_T(ST_COMPLEXITY[m.complexity][0],ST_COMPLEXITY[m.complexity][1]))}
      · +${rp(m.price_add)} · +${m.days_add} ${ST_T('hari','days')}</small>
-   </button>`).join('')||`<p class="muted">${ST_T('Belum ada motif untuk zona ini.','No motifs for this zone yet.')}</p>`}</div>`;
+   </button>`).join('')||(purpose?`<p class="muted">${ST_T('Belum ada motif untuk zona ini.','No motifs for this zone yet.')}</p>`:'')}</div>`;
  document.querySelectorAll('[data-st-motif]').forEach(b=>b.onclick=()=>{
   stDesign.zones[stZone]={motif_id:Number(b.dataset.stMotif),color:stColor};
   stSaveDraft();stDraw(stZone);
@@ -322,19 +499,31 @@ function stDraw(changedZone){
  const q=stCalc(stDesign);
  $('#stPrice').innerHTML=`<div class="summary">
   <div class="row"><span>${ST_T('Harga dasar kain','Base cloth price')}</span><span>${rp(q.breakdown.base_price)}</span></div>
-  <div class="row"><span>${ST_T('Motif 7 zona','Motifs in 7 zones')}</span><span>${rp(q.breakdown.motif_total)}</span></div>
+  <div class="row"><span>${ST_T('Motif 5 zona','Motifs in 5 zones')}</span><span>${rp(q.breakdown.motif_total)}</span></div>
   <div class="row"><span>${ST_T('Benang makau','Makau thread')} ${esc(ST_T(ST_MAKAU[stDesign.makau].id,ST_MAKAU[stDesign.makau].en))}</span><span>${rp(q.breakdown.makau_price)}</span></div>
   <div class="row total"><span>${ST_T('Total PO (harga contoh)','Pre-order total (example price)')}</span><span>${rp(q.price)}</span></div>
   <div class="row"><span>${ST_T('Estimasi penenunan','Weaving estimate')}</span><b>±${q.days} ${ST_T('hari','days')}</b></div></div>`;
 }
 function stWire(){
+ $('#stSameTumpal').onclick=()=>{
+  if(!stDesign.zones.tumpal_atas)return toast(ST_T('Pilih motif tumpal atas dulu.','Choose the top tumpal motif first.'));
+  stDesign.zones.tumpal_bawah=stClone(stDesign.zones.tumpal_atas);
+  stSaveDraft();stDraw('tumpal_bawah');
+  toast(ST_T('Tumpal bawah disamakan dengan tumpal atas.','Bottom tumpal matched to the top.'))};
+ $('#stSameTepi').onclick=()=>{
+  if(!stDesign.zones.tepi_kiri)return toast(ST_T('Pilih motif tepi kiri dulu.','Choose the left border motif first.'));
+  stDesign.zones.tepi_kanan=stClone(stDesign.zones.tepi_kiri);
+  stSaveDraft();stDraw('tepi_kanan');
+  toast(ST_T('Tepi kanan disamakan dengan tepi kiri.','Right border matched to the left.'))};
  $('#stClearZone').onclick=()=>{stDesign.zones[stZone]=null;stSaveDraft();stDraw(stZone)};
- $('#stClearAll').onclick=()=>{const keep={base_color:stDesign.base_color,makau:stDesign.makau};
+ $('#stClearAll').onclick=()=>{const keep={type:stDesign.type,base_color:stDesign.base_color,makau:stDesign.makau};
   stDesign=Object.assign(stEmptyDesign(),keep);stSavedId=null;stSaveDraft();stDraw()};
  $('#stSameColor').onclick=()=>{ST_ZONES.forEach(z=>{
    if(stDesign.zones[z.key])stDesign.zones[z.key].color=stColor});
   stSaveDraft();stDraw();toast(ST_T('Warna semua motif disamakan.','All motif colours matched.'))};
  $('#stRandom').onclick=()=>{
+  if(!stDesign.type){window.scrollTo({top:0,behavior:stReducedMotion()?'auto':'smooth'});
+   return toast(ST_T('Tentukan jenis kain dulu di Langkah 1.','Choose the cloth type first in Step 1.'))}
   const palettes=[
    {base:'#1a1512',colors:['#7a1f1f','#a83232','#c9a84c'],makau:'gold'},
    {base:'#16233f',colors:['#2e4a7a','#5b7fb8','#e8ddc8'],makau:'silver'},
@@ -344,7 +533,7 @@ function stWire(){
   const p=palettes[Math.floor(Math.random()*palettes.length)];
   stDesign.base_color=p.base;stDesign.makau=p.makau;stSavedId=null;
   for(const z of ST_ZONES){
-   const allowed=stData.motifs.filter(m=>m.zones.includes(z.key));
+   const allowed=stData.motifs.filter(m=>(m.purposes||m.zones).includes(stZonePurpose(z.key,stDesign.type)));
    if(!allowed.length){stDesign.zones[z.key]=null;continue}
    const m=allowed[Math.floor(Math.random()*allowed.length)];
    stDesign.zones[z.key]={motif_id:m.id,color:p.colors[Math.floor(Math.random()*p.colors.length)]};
@@ -387,10 +576,13 @@ function stWire(){
  $('#stPo').onclick=async()=>{
   if(user&&user.role==='admin')
    return toast(ST_T('Admin mengelola Studio Motif dari dashboard.','Admins manage the Motif Studio from the dashboard.'));
-  if(stFilled(stDesign)<7){
+  if(!stDesign.type){window.scrollTo({top:0,behavior:stReducedMotion()?'auto':'smooth'});
+   return toast(ST_T('Tentukan jenis kain dulu: Balapak Penuh atau Motif Tabur.','Choose the cloth type first: Full Balapak or Scattered Motif.'))}
+  if(stFilled(stDesign)<5){
    const empty=ST_ZONES.find(z=>!stDesign.zones[z.key]);
    if(empty){stZone=empty.key;stDraw()}
-   return toast(ST_T('Isi ketujuh zona kain dulu sebelum PO.','Fill all seven cloth zones before pre-ordering.'));
+   return toast(ST_T('Isi kelima zona kain dulu sebelum PO: tumpal atas, tumpal bawah, tepi kiri, tepi kanan, dan badan.',
+    'Fill all five cloth zones before pre-ordering: top tumpal, bottom tumpal, left border, right border, and body.'));
   }
   stName=$('#stNameInput').value.trim()||ST_T('Desain Saya','My Design');
   stSaveDraft();
@@ -425,7 +617,10 @@ async function stLoadMyDesigns(force){
    :`<p class="muted">${ST_T('Belum ada desain tersimpan.','No saved designs yet.')}</p>`;
   el.querySelectorAll('[data-st-open]').forEach(b=>b.onclick=()=>{
    const d=stMyDesigns.find(x=>x.id==b.dataset.stOpen);if(!d)return;
-   stDesign=stClone(d.design);stSavedId=d.id;stName=d.name;
+   const wasLegacy=stIsLegacy(d.design);
+   stDesign=wasLegacy?stConvertLegacy(stClone(d.design)):stClone(d.design);stSavedId=d.id;stName=d.name;
+   if(wasLegacy)toast(ST_T('Desain lama dibuka dalam struktur baru: kepala menjadi tumpal dua ujung, pinggir menjadi tepi, dan jenis kain mengikuti badan lama.',
+    'Legacy design opened in the new structure: the head became both tumpal ends, edges became borders, and the type follows the old body.'));
    $('#stNameInput').value=stName;stSaveDraft();stDraw('badan');
    window.scrollTo({top:0,behavior:stReducedMotion()?'auto':'smooth'});
   });
@@ -448,7 +643,8 @@ async function renderAdminStudio(body){
  const pr=d.pricing;
  body.innerHTML=`
  <div class="admin-card"><h3>${ST_T('Statistik Desain','Design Statistics')}</h3>
-  <p>${ST_T('Item desain pada pesanan','Design items in orders')}: <b>${d.stats.design_items}</b></p>
+  <p>${ST_T('Item desain pada pesanan','Design items in orders')}: <b>${d.stats.design_items}</b>
+   ${(d.stats.types||[]).map(x=>`· ${esc(x.name==='lama'?ST_T('Desain lama','Legacy'):ST_TYPE_LABEL(x.name))}: <b>${x.count}</b>`).join(' ')}</p>
   <div class="two"><div><h4>${ST_T('Motif Terlaris','Best-selling Motifs')}</h4>
    ${d.stats.top_motifs.length?d.stats.top_motifs.map(x=>`<p>${esc(x.name)} — ${x.count}×</p>`).join('')
     :`<p class="muted">${ST_T('Belum ada pesanan desain.','No design orders yet.')}</p>`}</div>
@@ -467,8 +663,8 @@ async function renderAdminStudio(body){
   </div><button class="btn gold small">${ST_T('Simpan Harga Studio','Save Studio Prices')}</button></form>
  </div>
  <div class="admin-card"><h3>${ST_T('Perpustakaan Motif','Motif Library')}</h3>
-  <p class="muted">${ST_T('Motif bertanda contoh mudah diganti: ubah nama, pola, kerumitan, tambahan harga/hari, dan zona yang diizinkan, lalu hilangkan tanda contohnya.',
-   'Example motifs are easy to replace: change the name, pattern, complexity, extra price/days, and allowed zones, then clear the example mark.')}</p>
+  <p class="muted">${ST_T('Motif bertanda contoh mudah diganti: ubah nama, pola, kerumitan, tambahan harga/hari, dan peruntukannya (tumpal, tepi, badan balapak penuh, atau badan tabur), lalu hilangkan tanda contohnya. Motif badan balapak dan tabur tidak bisa digabungkan dalam satu kain.',
+   'Example motifs are easy to replace: change the name, pattern, complexity, extra price/days, and purpose (tumpal, border, full balapak body, or scattered body), then clear the example mark. Balapak and scattered body motifs cannot be combined in one cloth.')}</p>
   <form class="form" id="stMotifForm"><input type="hidden" name="id">
    <div class="two">
     <label>${ST_T('Nama motif','Motif name')}<input class="field" name="name" required maxlength="80"></label>
@@ -480,8 +676,8 @@ async function renderAdminStudio(body){
     <label>${ST_T('Tambahan hari penenunan','Extra weaving days')}<input class="field" name="days_add" type="number" min="0" required value="0"></label>
     <label>${ST_T('Urutan tampil','Display order')}<input class="field" name="sort" type="number" min="0" value="0"></label>
    </div>
-   <fieldset class="st-admin-zones"><legend>${ST_T('Zona yang diizinkan','Allowed zones')}</legend>
-    ${ST_ZONES.map(z=>`<label class="check-row"><input type="checkbox" name="zone_${z.key}"> ${esc(ST_ZONE_LABEL(z.key))}</label>`).join('')}
+   <fieldset class="st-admin-zones"><legend>${ST_T('Peruntukan motif','Motif purpose')}</legend>
+    ${ST_PURPOSES.map(z=>`<label class="check-row"><input type="checkbox" name="zone_${z.key}"> ${esc(ST_PURPOSE_LABEL(z.key))}</label>`).join('')}
    </fieldset>
    <label class="check-row"><input type="checkbox" name="active" checked> ${ST_T('Aktif','Active')}</label>
    <label class="check-row"><input type="checkbox" name="is_example"> ${ST_T('Tanda contoh','Example mark')}</label>
@@ -491,13 +687,13 @@ async function renderAdminStudio(body){
   <div class="table-wrap"><table class="table"><thead><tr>
    <th>${ST_T('Motif','Motif')}</th><th>${ST_T('Kerumitan','Complexity')}</th>
    <th>+${ST_T('Harga','Price')}</th><th>+${ST_T('Hari','Days')}</th>
-   <th>${ST_T('Zona','Zones')}</th><th>${ST_T('Status','Status')}</th><th></th></tr></thead>
+   <th>${ST_T('Peruntukan','Purpose')}</th><th>${ST_T('Status','Status')}</th><th></th></tr></thead>
   <tbody>${d.motifs.map(m=>`<tr>
    <td><span class="st-admin-swatch">${stSwatchSVG(m,'gold')}</span> <b>${esc(m.name)}</b>
     ${m.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}<br><small class="muted">${esc(m.pattern_key)}</small></td>
    <td>${esc(ST_T(ST_COMPLEXITY[m.complexity][0],ST_COMPLEXITY[m.complexity][1]))}</td>
    <td>${rp(m.price_add)}</td><td>${m.days_add}</td>
-   <td><small>${m.zones.map(z=>esc(ST_ZONE_LABEL(z))).join(', ')}</small></td>
+   <td><small>${(m.purposes||m.zones).map(z=>esc(ST_PURPOSE_LABEL(z))).join(', ')}</small></td>
    <td>${m.active?ST_T('Aktif','Active'):ST_T('Nonaktif','Inactive')}</td>
    <td><button type="button" class="text-link" data-st-edit-motif="${m.id}">${ST_T('Ubah','Edit')}</button>
     ${m.active?`<button type="button" class="text-link danger-link" data-st-del-motif="${m.id}">${ST_T('Nonaktifkan','Deactivate')}</button>`:''}</td>
@@ -512,7 +708,7 @@ async function renderAdminStudio(body){
     <label>${ST_T('Urutan tampil','Display order')}<input class="field" name="sort" type="number" min="0" value="0"></label>
    </div>
    <label>${ST_T('Keterangan','Description')}<input class="field" name="description" maxlength="300"></label>
-   <label>${ST_T('Desain (JSON: base_color, makau, zones)','Design (JSON: base_color, makau, zones)')}
+   <label>${ST_T('Desain (JSON: type balapak/tabur, base_color, makau, zones tumpal_atas/tumpal_bawah/tepi_kiri/tepi_kanan/badan)','Design (JSON: type balapak/tabur, base_color, makau, zones tumpal_atas/tumpal_bawah/tepi_kiri/tepi_kanan/badan)')}
     <textarea class="field" name="design_json" rows="6" required>${esc(JSON.stringify(stDesign,null,1))}</textarea></label>
    <label class="check-row"><input type="checkbox" name="active" checked> ${ST_T('Aktif','Active')}</label>
    <label class="check-row"><input type="checkbox" name="is_example"> ${ST_T('Tanda contoh','Example mark')}</label>
@@ -521,7 +717,7 @@ async function renderAdminStudio(body){
   </form>
   ${d.templates.map(t=>`<div class="st-admin-template">
     <span class="st-my-cloth">${designClothSVG(t.design,{})}</span>
-    <div><b>${esc(t.name)}</b>${t.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
+    <div><b>${esc(t.name)}</b>${t.design&&t.design.type?`<span class="st-chip">${esc(ST_TYPE_LABEL(t.design.type))}</span>`:''}${t.is_example?`<span class="st-chip">${ST_T('Contoh','Example')}</span>`:''}
      <br><small class="muted">${esc(t.description||'')} · ${t.active?ST_T('Aktif','Active'):ST_T('Nonaktif','Inactive')}</small>
      <div class="st-row-btns">
       <button type="button" class="text-link" data-st-edit-template="${t.id}">${ST_T('Ubah','Edit')}</button>
@@ -540,7 +736,7 @@ async function renderAdminStudio(body){
   const payload={name:fd.get('name'),pattern_key:fd.get('pattern_key'),
    complexity:fd.get('complexity'),price_add:Number(fd.get('price_add')),
    days_add:Number(fd.get('days_add')),sort:Number(fd.get('sort')||0),
-   zones:ST_ZONES.filter(z=>fd.get('zone_'+z.key)).map(z=>z.key),
+   zones:ST_PURPOSES.filter(z=>fd.get('zone_'+z.key)).map(z=>z.key),
    active:!!fd.get('active'),is_example:!!fd.get('is_example')};
   try{await api(id?'/api/admin/studio/motifs/'+id:'/api/admin/studio/motifs',
    {method:id?'PUT':'POST',body:JSON.stringify(payload)});
@@ -554,7 +750,7 @@ async function renderAdminStudio(body){
   f.elements.price_add.value=m.price_add;f.elements.days_add.value=m.days_add;
   f.elements.sort.value=m.sort;f.elements.active.checked=m.active;
   f.elements.is_example.checked=m.is_example;
-  ST_ZONES.forEach(z=>{f.elements['zone_'+z.key].checked=m.zones.includes(z.key)});
+  ST_PURPOSES.forEach(z=>{f.elements['zone_'+z.key].checked=(m.purposes||m.zones).includes(z.key)});
   f.scrollIntoView({behavior:stReducedMotion()?'auto':'smooth',block:'start'});
  });
  body.querySelectorAll('[data-st-del-motif]').forEach(b=>b.onclick=async()=>{

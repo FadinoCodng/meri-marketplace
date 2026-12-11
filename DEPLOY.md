@@ -93,13 +93,18 @@ Setiap push baru ke branch `main` akan men-deploy ulang demo secara otomatis.
 
 ## Studio Motif Meri
 
-- Halaman `#studio` (URL bersih `/studio`): customer merancang kain songket
-  7 zona (kepala, badan, motif tabur, tepi atas/bawah, pinggir kiri/kanan),
-  memilih motif, warna dasar, warna motif, dan benang makau
-  silver/gold/tembaga, lalu PO dengan DP bebas lewat checkout yang sama.
+- Halaman `#studio` (URL bersih `/studio`): customer menentukan jenis kain
+  dulu — Songket Balapak Penuh atau Songket Motif Tabur (tidak bisa
+  digabungkan) — lalu mengisi tumpal/pucuk atas, tumpal/pucuk bawah, tepi
+  kiri, tepi kanan, dan badan kain; memilih warna dasar, warna motif, dan
+  benang makau silver/gold/tembaga, lalu PO dengan DP bebas lewat checkout
+  yang sama. Desain lama 7 zona tetap bisa dibuka/dirender dan dikonversi
+  ke struktur baru saat diedit; migrasi motif/templat contoh berjalan
+  otomatis sekali jalan (SQLite + Postgres).
 - Motif, templat, dan harga awal yang ter-seed bertanda **contoh**. Ganti
   lewat Dashboard Admin → **Studio Motif**: nama motif, pola prosedural,
-  kerumitan, tambahan harga/hari, zona diizinkan, harga dasar kain, harga
+  kerumitan, tambahan harga/hari, peruntukan motif (tumpal/tepi/badan
+  balapak/badan tabur), harga dasar kain, harga
   makau, dan templat. Hilangkan tanda contoh setelah data asli terisi.
 - Harga dan estimasi desain selalu dihitung ulang server saat checkout;
   snapshot desain terkunci tersimpan bersama pesanan dan tampil sebagai
